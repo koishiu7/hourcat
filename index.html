@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>工时娘 · 打工时长与加班费</title>
-<meta name="description" content="像素风工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
-<meta name="theme-color" content="#FFF2F7">
+<meta name="description" content="夏日海边主题的工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
+<meta name="theme-color" content="#EFF9FD">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -91,9 +91,8 @@
       </div>
 
       <div class="foot-note">
-        <span data-deco="sun" data-w="20"></span>
-        <span data-deco="spark" data-w="14"></span>
-        <p>风里雨里，记得按时吃饭。</p>
+        <span class="fn-wave" aria-hidden="true"></span>
+        <p>风里雨里，记得按时吃饭</p>
       </div>
     </section>
 
@@ -132,9 +131,9 @@
         <div class="chart" id="chart"></div>
         <div class="chart-axis" id="chartAxis"></div>
         <div class="chart-legend">
-          <span><b style="background:var(--navy-l)"></b>正常</span>
-          <span><b style="background:var(--yellow)"></b>加班</span>
-          <span><b style="background:var(--blue)"></b>周末</span>
+          <span><b style="background:var(--sea)"></b>正常</span>
+          <span><b style="background:var(--coral)"></b>加班</span>
+          <span><b style="background:var(--sky)"></b>周末</span>
         </div>
       </div>
 
@@ -205,11 +204,11 @@
       <div class="card about">
         <div class="card-title">关于</div>
         <p>
-          工时娘 v1.0 · 像素风打工记账。<br>
+          工时娘 v1.0 · 夏日海边打工记账。<br>
           平日超出 8 小时的部分按 1.5 倍计，周末全天 2 倍，法定节假日 3 倍。<br>
           底薪按整月计，不随缺勤扣减，结果仅作参考。
         </p>
-        <p style="margin-top:8px">素材与规范：<a href="art/preview.html">美术板</a> · <a href="README.md">README</a></p>
+        <p style="margin-top:8px">素材与规范：<a href="art/hero.html">美术板</a> · <a href="README.md">README</a></p>
       </div>
     </section>
   </main>
@@ -280,6 +279,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="art/sprites.js"></script>
+<script src="art/illustration.js"></script>
 <script src="assets/pay.js"></script>
 <script src="assets/app.js"></script>
 </body>

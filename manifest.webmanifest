@@ -1,14 +1,14 @@
 {
   "name": "工时娘 · 打卡与加班费",
   "short_name": "工时娘",
-  "description": "像素风工时记录工具：上下班一按，自动算平日 1.5 倍、周末 2 倍加班费。",
+  "description": "夏日海边主题的工时记录工具：上下班一按，自动算平日 1.5 倍、周末 2 倍加班费。",
   "lang": "zh-CN",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#FFF2F7",
-  "theme_color": "#FFF2F7",
+  "background_color": "#EFF9FD",
+  "theme_color": "#EFF9FD",
   "icons": [
     {
       "src": "assets/icon.svg",

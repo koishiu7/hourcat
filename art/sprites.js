@@ -1,29 +1,30 @@
 /* ============================================================
    工时娘 · 像素素材源文件
-   角色：夏日祭少女（草帽 + 吊带裙 + 冰棒）
+   角色：海边少女（草帽 + 浅蓝长发 + 白色吊带裙）
+   主题：夏日 / 海边 / 蓝色
    大图用程序化绘制（保证左右对称），小图标用 ASCII 手绘。
    1 个字符 = 1 像素，'.' = 透明，其余查 PALETTE。
    ============================================================ */
 (function (global) {
   var PALETTE = {
-    o: '#28304C', // 墨线（海军蓝）
-    k: '#F49AC1', // 头发（粉）
-    K: '#FFC6DE', // 头发高光
-    s: '#FFE0C8', // 皮肤
-    S: '#F2BF9F', // 皮肤暗部
-    e: '#28304C', // 眼睛
-    w: '#FFF8F0', // 白（衬衫 / 眼高光）
-    b: '#FF5C9E', // 荧光粉（主色）
-    a: '#2B3358', // 海军蓝（外套 / 帽子）
-    n: '#6F7BC4', // 蓝紫（暗部 / 裙）
-    p: '#FF9EB8', // 腮红
-    m: '#C9527A', // 嘴
-    h: '#FFC94A', // 暖黄（帽檐 / 纽扣）
-    H: '#E0A82F', // 暖黄暗部
-    i: '#FF8FB0', // 浅粉
-    I: '#E8B77E', // 牛皮纸
+    o: '#1B3A57', // 墨线（深海蓝）
+    k: '#4A9FC8', // 头发（海水蓝）
+    K: '#8AD3EC', // 头发高光（浅海）
+    j: '#31748F', // 头发暗部
+    s: '#FFE7D1', // 皮肤
+    S: '#F1C3A2', // 皮肤暗部
+    e: '#1B3A57', // 眼线
+    u: '#2A7FA8', // 虹膜 / 主色海水蓝
+    w: '#FFFFFF', // 白（眼高光 / 领口）
+    a: '#FCFEFF', // 白裙
+    n: '#B6E3F4', // 浅海水（裙摆 / 花边）
+    h: '#FFE9B5', // 草帽麦秆
+    H: '#E2BE7C', // 草帽暗部
+    b: '#FF9A6B', // 珊瑚橙（点缀）
     y: '#FFD166', // 阳光黄
-    u: '#7FC8F8'  // 天蓝
+    p: '#FFB3BB', // 腮红
+    m: '#D96A6A', // 嘴
+    c: '#7FD8C4'  // 海玻璃绿
   };
 
   /* ---------------- 栅格画笔 ---------------- */
@@ -83,111 +84,123 @@
     return out.map(function (r) { return r.join(''); });
   }
 
-  /* ---------------- 快递少女 ----------------
-     27 x 34 半身像，左右严格对称。mood: idle | happy | sleep
-     纵向：猫耳 0-2 / 帽身 3-7 / 帽檐 8-9 / 刘海 10-11 /
-           脸 12-22 / 领口 23-24 / 外套 25-30 / 裙子 31-33
+  /* ---------------- 海边少女 ----------------
+     31 x 42 半身像，左右严格对称。mood: idle | happy | sleep
+     纵向：帽冠 0-5 / 帽檐 6-7 / 刘海 8-13 / 脸 11-25 /
+           眼睛 15-18 / 嘴 21 / 颈 25-27 / 身 27-38 / 裙摆 39-41
+     绘制顺序：后发 → 脸 → 刘海 → 五官 → 裙子 → 帽子
      ------------------------------------------- */
-  var GW = 27, GH = 34, CX = 13;
+  var GW = 31, GH = 42, CX = 15;
 
   function girl(mood) {
     var g = new Grid(GW, GH);
 
-    // 双马尾（垂到胸口）
-    g.ellipse(4.6, 17, 2.6, 6.2, 'k');
-    g.ellipse(21.4, 17, 2.6, 6.2, 'k');
-    g.ellipse(4.6, 14, 1.5, 1.6, 'K');
-    g.ellipse(21.4, 14, 1.5, 1.6, 'K');
+    /* --- 头发：整顶圆发 + 两侧垂发（窄，只框住脸） --- */
+    g.row(8, CX - 9, CX + 9, 'k');        // 平顶，正好顶住帽檐
+    g.row(9, CX - 8, CX + 8, 'k');
+    g.ellipse(CX, 17.5, 9, 10, 'k');
+    // 两侧垂发，末端斜切出尖
+    g.rect(CX - 9, 16, CX - 8, 25, 'k');
+    g.rect(CX + 8, 16, CX + 9, 25, 'k');
+    g.set(CX - 9, 26, 'k'); g.set(CX - 8, 27, 'k');
+    g.set(CX + 9, 26, 'k'); g.set(CX + 8, 27, 'k');
+    // 顶部高光 + 发丝暗部
+    g.row(9, CX - 5, CX - 3, 'K');
+    g.row(10, CX - 7, CX - 7, 'K');
+    g.row(16, CX - 9, CX - 9, 'j');
+    g.row(17, CX - 9, CX - 9, 'j');
+    g.row(16, CX + 9, CX + 9, 'j');
+    g.row(17, CX + 9, CX + 9, 'j');
 
-    // 后发
-    g.ellipse(CX, 18, 7, 6.4, 'k');
+    /* --- 脖子 --- */
+    g.rect(CX - 2, 24, CX + 2, 27, 'S');
 
-    // 脖子
-    g.rect(CX - 2, 21, CX + 2, 24, 'S');
-
-    // 外套（海军蓝）+ 粉裙
-    g.row(24, CX - 6, CX + 6, 'a');
-    for (var y = 25; y <= 30; y++) g.row(y, CX - 8, CX + 8, 'a');
-    // 袖缝与下摆，避免外套糊成一整块
-    g.rect(CX - 6, 26, CX - 6, 30, 'n');
-    g.rect(CX + 6, 26, CX + 6, 30, 'n');
-    g.row(30, CX - 8, CX + 8, 'n');
-    // 领口的粉色蝴蝶结
-    g.row(25, CX - 1, CX + 1, 'b');
-    for (var y2 = 31; y2 <= 33; y2++) {
-      g.row(y2, CX - (9 + (y2 - 31)), CX + (9 + (y2 - 31)), 'b');
+    /* --- 身体：白色吊带裙，肩线从下巴下方开始 --- */
+    var PROFILE = [6, 6, 7, 7, 8, 8, 9, 9, 9, 10, 10, 10]; // y=25..36
+    for (var i = 0; i < PROFILE.length; i++) {
+      g.row(25 + i, CX - PROFILE[i], CX + PROFILE[i], 'a');
     }
-    // 门襟 + 白色衬衫领（V 领）
-    g.rect(CX, 25, CX, 30, 'n');
-    g.row(23, CX - 3, CX - 2, 'w');
-    g.row(23, CX + 2, CX + 3, 'w');
-    g.row(24, CX - 2, CX - 1, 'w');
-    g.row(24, CX + 1, CX + 2, 'w');
+    g.row(37, CX - 10, CX + 10, 'a');
+    g.row(38, CX - 10, CX + 10, 'a');
+    // 裙摆荷叶边
+    g.row(39, CX - 11, CX + 11, 'n');
+    g.row(40, CX - 12, CX + 12, 'n');
+    g.row(41, CX - 11, CX + 11, 'a');
+    for (var x = CX - 10; x <= CX + 10; x += 5) g.set(x, 41, 'n');
+    // 裙褶
+    g.rect(CX - 5, 34, CX - 5, 38, 'n');
+    g.rect(CX + 5, 34, CX + 5, 38, 'n');
+    // 领口：脖子下的小三角
+    g.row(28, CX - 2, CX + 2, 'S');
+    g.row(29, CX - 1, CX + 1, 'S');
+    // 领口一圈浅蓝滚边
+    g.row(27, CX - 4, CX - 3, 'u');
+    g.row(27, CX + 3, CX + 4, 'u');
+    g.row(28, CX - 3, CX - 3, 'u');
+    g.row(28, CX + 3, CX + 3, 'u');
 
-    // 脸
-    g.ellipse(CX, 17, 6, 5.4, 's');
-    // 刘海
-    g.row(10, CX - 6, CX + 6, 'k');
+    /* --- 脸 --- */
+    g.ellipse(CX, 18, 6.2, 7.4, 's');
+
+    /* --- 刘海：只在额前，头顶交给圆发 --- */
     g.row(11, CX - 6, CX + 6, 'k');
-    g.rect(CX - 6, 12, CX - 6, 20, 'k');
-    g.rect(CX + 6, 12, CX + 6, 20, 'k');
-    g.row(12, CX - 5, CX - 4, 'k');
-    g.row(12, CX + 4, CX + 5, 'k');
+    g.row(12, CX - 7, CX + 7, 'k');
+    g.row(13, CX - 7, CX - 4, 'k');
+    g.row(13, CX + 4, CX + 7, 'k');
+    g.row(13, CX - 1, CX + 1, 'k');
+    g.row(14, CX - 7, CX - 6, 'k');
+    g.row(14, CX + 6, CX + 7, 'k');
 
-    // 五官
-    if (mood === 'sleep') {
-      g.row(17, CX - 4, CX - 3, 'e');
-      g.row(17, CX + 3, CX + 4, 'e');
-      g.row(20, CX - 1, CX + 1, 'm');
-    } else if (mood === 'happy') {
-      g.set(CX - 5, 17, 'e'); g.set(CX - 3, 17, 'e'); g.row(18, CX - 4, CX - 4, 'e');
-      g.set(CX + 5, 17, 'e'); g.set(CX + 3, 17, 'e'); g.row(18, CX + 4, CX + 4, 'e');
-      g.row(19, CX - 2, CX + 2, 'm');
-      g.row(20, CX - 1, CX + 1, 'm');
-    } else {
-      g.rect(CX - 4, 16, CX - 4, 18, 'e');
-      g.rect(CX + 4, 16, CX + 4, 18, 'e');
-      g.set(CX - 3, 16, 'w');
-      g.set(CX + 3, 16, 'w');
-      g.row(20, CX - 1, CX + 1, 'm');
+    /* --- 五官 --- */
+    function eye(x0) {
+      g.row(15, x0 + 1, x0 + 2, 'e');
+      g.row(16, x0, x0, 'e'); g.set(x0 + 1, 16, 'w'); g.set(x0 + 2, 16, 'u'); g.set(x0 + 3, 16, 'e');
+      g.row(17, x0, x0, 'e'); g.row(17, x0 + 1, x0 + 2, 'u'); g.row(17, x0 + 3, x0 + 3, 'e');
+      g.row(18, x0 + 1, x0 + 2, 'e');
     }
-    // 腮红
-    g.row(19, CX - 5, CX - 4, 'p');
-    g.row(20, CX - 5, CX - 4, 'p');
-    g.row(19, CX + 4, CX + 5, 'p');
-    g.row(20, CX + 4, CX + 5, 'p');
+    if (mood === 'sleep') {
+      g.row(17, CX - 5, CX - 2, 'e');
+      g.row(17, CX + 2, CX + 5, 'e');
+      g.set(CX - 6, 16, 'e'); g.set(CX + 6, 16, 'e');
+      g.row(21, CX - 1, CX + 1, 'm');
+    } else if (mood === 'happy') {
+      g.row(18, CX - 5, CX - 2, 'e');
+      g.set(CX - 6, 17, 'e'); g.set(CX - 1, 17, 'e');
+      g.row(18, CX + 2, CX + 5, 'e');
+      g.set(CX + 6, 17, 'e'); g.set(CX + 1, 17, 'e');
+      g.row(20, CX - 2, CX + 2, 'm');
+      g.row(21, CX - 1, CX + 1, 'm');
+      g.set(CX - 3, 20, 'm'); g.set(CX + 3, 20, 'm');
+    } else {
+      eye(CX - 5);   // 左眼 10..13
+      eye(CX + 2);   // 右眼 17..20
+      g.set(CX - 1, 21, 'm');
+      g.set(CX + 1, 21, 'm');
+      g.set(CX, 22, 'm');
+    }
 
-    // 猫耳帽：耳朵 → 帽身 → 帽檐 → 帽徽
-    g.set(CX - 6, 0, 'a');
-    g.row(1, CX - 7, CX - 5, 'a');
-    g.row(2, CX - 8, CX - 4, 'a');
-    g.set(CX - 6, 1, 'i');
-    g.row(2, CX - 7, CX - 5, 'i');
-    g.set(CX + 6, 0, 'a');
-    g.row(1, CX + 5, CX + 7, 'a');
-    g.row(2, CX + 4, CX + 8, 'a');
-    g.set(CX + 6, 1, 'i');
-    g.row(2, CX + 5, CX + 7, 'i');
-    g.row(3, CX - 4, CX + 4, 'a');
-    g.row(4, CX - 5, CX + 5, 'a');
-    g.rect(CX - 6, 5, CX + 6, 7, 'a');
-    g.row(7, CX - 6, CX + 6, 'h');
-    g.row(8, CX - 9, CX + 9, 'a');
-    g.row(9, CX - 10, CX + 10, 'a');
-    g.row(9, CX - 10, CX - 10, 'h');
-    g.row(9, CX + 10, CX + 10, 'h');
-    // 帽徽
-    g.rect(CX - 1, 5, CX + 1, 6, 'h');
-    // 发圈（扎住双马尾）
-    g.row(11, 2, 6, 'h');
-    g.row(11, 20, 24, 'h');
+    // 腮红
+    g.row(20, CX - 5, CX - 4, 'p');
+    g.row(21, CX - 5, CX - 4, 'p');
+    g.row(20, CX + 4, CX + 5, 'p');
+    g.row(21, CX + 4, CX + 5, 'p');
+
+    /* --- 草帽：小檐，只比头略宽 --- */
+    g.row(0, CX - 4, CX + 4, 'h');
+    g.row(1, CX - 6, CX + 6, 'h');
+    for (var hy = 2; hy <= 4; hy++) g.row(hy, CX - 7, CX + 7, 'h');
+    g.row(5, CX - 7, CX + 7, 'u');        // 帽带
+    g.row(6, CX - 9, CX + 9, 'h');        // 帽檐
+    g.row(7, CX - 10, CX + 10, 'h');
+    g.row(7, CX - 10, CX - 9, 'H');
+    g.row(7, CX + 9, CX + 10, 'H');
 
     return outline(g.rows(), 'o');
   }
 
   /* 小头像：用于顶栏 logo / 空状态 */
   function girlHead(mood) {
-    return girl(mood).slice(0, 25);
+    return girl(mood).slice(0, 26);
   }
 
   /* ---------------- 小图标（ASCII 手绘） ---------------- */
@@ -195,20 +208,18 @@
   /* 冰棒：金钱单位 */
   var POPSICLE = [
     '................',
-    '................',
     '....oooooooo....',
-    '...oiiiiiiiio...',
-    '...oiwwiiiWi o..',
-    '...oiiiiiiiio...',
-    '...oiiiiiwwiio..',
-    '...oiiiiiiiio...',
-    '...oiiiiiiiio...',
+    '...oNNNNNNNNo...',
+    '...oNNNNNNNNo...',
+    '...oNwwNNNwNo...',
+    '...oNNNNNNNNo...',
+    '...oNNNNwwwNo...',
+    '...oNNNNNNNNo...',
     '....oooooooo....',
+    '......oIIo......',
     '......oIIo......',
     '......oIIo......',
     '.......oo.......',
-    '................',
-    '................',
     '................'
   ];
 
@@ -244,6 +255,32 @@
     '................'
   ];
 
+  /* 海浪（更宽的一条） */
+  var SEA = [
+    '..............................',
+    '..............................',
+    '...nnn...nnn...nnn...nnn...nn.',
+    '..n...n.n...n.n...n.n...n.n...',
+    '.n.....n.....n.....n.....n....',
+    '..............................'
+  ];
+
+  /* 贝壳 */
+  var SHELL = [
+    '..............',
+    '....oooooo....',
+    '...oNNNNNNo...',
+    '..oNNwNNwNNo..',
+    '..oNNwNNwNNo..',
+    '.oNNNwNNwNNNo.',
+    '.oNNNwNNwNNNo.',
+    '.oNNNNNNNNNNo.',
+    '..oNNNNNNNNo..',
+    '...oNNNNNNo...',
+    '....oooooo....',
+    '..............'
+  ];
+
   /* 闪光 */
   var SPARK = [
     '............',
@@ -270,6 +307,8 @@
     popsicle: POPSICLE,
     sun: SUN,
     wave: WAVE,
+    sea: SEA,
+    shell: SHELL,
     spark: SPARK
   };
 

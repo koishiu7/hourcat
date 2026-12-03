@@ -1,6 +1,6 @@
 # 工时娘 · HourGirl
 
-> 像素风打工记账：上班下班一按，自动算平日 1.5 倍、周末 2 倍的加班费。
+> 夏日海边主题的打工记账：上班下班一按，自动算平日 1.5 倍、周末 2 倍的加班费。
 > 纯前端单页，数据只存在自己的浏览器里。
 
 <p align="center">
@@ -53,16 +53,17 @@ python -m http.server 8765
 
 ```
 index.html               页面骨架
-assets/style.css         像素风样式
+assets/style.css         样式（海边蓝色系 + 硬边框卡片）
 assets/pay.js            薪资计算核心（纯函数，可单独测试）
 assets/app.js            交互逻辑
-art/sprites.js           像素素材源文件（程序化绘制 + ASCII 小图标）
+art/sprites.js           像素小图标（冰棒 / 太阳 / 浪花 / 贝壳）
+art/illustration.js      角色插画（矢量 SVG，三态：平静 / 开心 / 睡着）
 art/style-guide.md       美术规范：色板 / 栅格 / 组件语汇
-art/preview.html         美术板，直接打开可看所有素材
+art/hero.html            美术板，直接打开可看角色三态与多种尺寸
 tests/pay.test.mjs       薪资算法单元测试
 tests/seed.html          演示数据种子（开发/截图用）
 tools/e2e.mjs            端到端交互测试（CDP 驱动 Chrome）
-tools/gen-icon.mjs       从像素图生成应用图标
+tools/gen-icon.mjs       从角色插画生成应用图标
 sw.js / manifest.webmanifest
 ```
 
@@ -78,9 +79,9 @@ node tools/e2e.mjs
 
 端到端覆盖：空状态 → 打卡 → 下班 → 改时间 → 记录列表 → 补记周末 → 统计金额 → 改加班基数 → 控制台零报错。
 
-美术流程：先在 `art/style-guide.md` 定色板与栅格 → 在 `art/sprites.js` 里画角色（大图程序化绘制保证左右对称，小图标用 ASCII）→ 打开 `art/preview.html` 放大检查 → 再写界面。
+美术流程：先在 `art/style-guide.md` 定色板 → 在 `art/illustration.js` 里用 SVG 画角色（矢量，任意尺寸都干净）→ 打开 `art/hero.html` 检查三态与缩放 → 再写界面。
 
-配色取自 Steam 特卖主视觉：深藏青 `#28304C` 打线稿，荧光粉 `#FF5C9E` 做主操作，暖黄 `#FFC94A` 标加班。
+配色：深海藏青 `#1B3A57` 打底，海水蓝 `#2E90C8` 做主操作，浅海 `#A8DFF3` 做填充，珊瑚橙 `#FF8A6B` 标加班，角色用粉发 `#FFA9C6` + 藏青制服 `#2A3358` + 暖黄 `#FFC94A`。
 
 ## 部署到 GitHub Pages
 

@@ -174,15 +174,12 @@
   }
 
   /* ---------------- 首页 ---------------- */
+  var MOOD = { girl: 'idle', 'girl-happy': 'happy', 'girl-sleep': 'sleep' };
+
   function setCat(node, name) {
     if (node.getAttribute('data-sprite') === name) return;
     node.setAttribute('data-sprite', name);
-    node.innerHTML = Pixel.render(name);
-    var svg = node.querySelector('svg');
-    if (svg) {
-      if (node.id === 'catFloat') { svg.style.width = '56px'; svg.style.height = '70px'; }
-      if (node.id === 'brandMark') { svg.style.width = '32px'; svg.style.height = '40px'; }
-    }
+    node.innerHTML = Hero.render(MOOD[name] || 'idle');
   }
 
   function renderHome() {
@@ -201,7 +198,7 @@
     if (!rec) {
       pill.textContent = '未打卡';
       setCat(el('catFloat'), 'girl-sleep');
-      el('clockSub').textContent = '帽子里还空着，等你开工';
+      el('clockSub').textContent = '海面还静着，等你开工';
       el('btnPunch').textContent = '上班打卡';
       el('btnPunch').className = 'btn btn-main';
       el('btnPunch').disabled = false;
@@ -268,7 +265,7 @@
     var box = el('recList');
     if (!list.length) {
       box.innerHTML =
-        '<div class="empty">' + Pixel.render('girl-sleep') +
+        '<div class="empty">' + Hero.render('sleep') +
         '<p>这个月还没有记录。<br>点下面的「补记一笔」，或者去打卡。</p></div>';
       return;
     }
@@ -682,7 +679,6 @@
   function init() {
     load();
     paintIcons();
-    paintDeco();
     setCat(el('brandMark'), 'girl-happy');
     bind();
     renderAll();
