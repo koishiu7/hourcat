@@ -174,12 +174,10 @@
   }
 
   /* ---------------- 首页 ---------------- */
-  var MOOD = { girl: 'idle', 'girl-happy': 'happy', 'girl-sleep': 'sleep' };
-
   function setCat(node, name) {
     if (node.getAttribute('data-sprite') === name) return;
     node.setAttribute('data-sprite', name);
-    node.innerHTML = Hero.render(MOOD[name] || 'idle');
+    node.innerHTML = Hero.render();
   }
 
   function renderHome() {
@@ -265,7 +263,7 @@
     var box = el('recList');
     if (!list.length) {
       box.innerHTML =
-        '<div class="empty">' + Hero.render('sleep') +
+        '<div class="empty">' + Hero.render() +
         '<p>这个月还没有记录。<br>点下面的「补记一笔」，或者去打卡。</p></div>';
       return;
     }

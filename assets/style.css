@@ -76,7 +76,14 @@ h1, h2, h3, p { margin: 0; }
   align-items: flex-end;
   justify-content: center;
 }
-.brand-mark svg { width: 30px; height: 43px; display: block; }
+.brand-mark .hero {
+  width: 30px;
+  height: 43px;
+  display: block;
+  object-fit: cover;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+}
 .brand-txt { flex: 1; min-width: 0; }
 .brand-txt h1 {
   font-size: 19px;
@@ -209,8 +216,17 @@ h1, h2, h3, p { margin: 0; }
   background: radial-gradient(circle, #FFE6F1 0%, #FFEFF6 62%, transparent 72%);
   z-index: 0;
 }
-.mascot-float svg { position: relative; z-index: 1; }
-.mascot-float svg { width: 84px; height: 121px; display: block; }
+.mascot-float .hero {
+  position: relative;
+  z-index: 1;
+  width: 84px;
+  height: 121px;
+  display: block;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: 16px 16px 7px 7px;
+  background: #C6E6B6;
+}
 .mascot-float.bob { animation: bob 3s steps(2) infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 
@@ -434,7 +450,15 @@ h1, h2, h3, p { margin: 0; }
   text-align: center;
   padding: 18px 10px 24px;
 }
-.empty svg { width: 78px; height: 112px; margin: 0 auto 6px; display: block; }
+.empty .hero {
+  width: 78px;
+  height: 112px;
+  margin: 0 auto 10px;
+  display: block;
+  object-fit: cover;
+  border: 2px solid var(--ink);
+  border-radius: 14px 14px 6px 6px;
+}
 .empty p { font-size: 12.5px; color: var(--ink-soft); line-height: 1.7; letter-spacing: .04em; }
 
 /* ---------- 统计 ---------- */

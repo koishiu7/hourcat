@@ -94,6 +94,11 @@ console.log('\n[1] 空状态');
 await boot(true);
 assert('按钮显示「上班打卡」', (await text('#btnPunch')) === '上班打卡', await text('#btnPunch'));
 assert('状态显示「未打卡」', (await text('#todayPill')) === '未打卡');
+assert('首页角色使用用户原图裁切', (await ev(`(() => {
+  const img = document.querySelector('#catFloat img.hero');
+  return !!img && img.getAttribute('src') === 'assets/steam-girl.png' && img.complete && img.naturalWidth === 169;
+})()`)) === true);
+await shot('e2e-home-empty');
 
 await click('.tab[data-go="records"]');
 await sleep(200);
@@ -172,6 +177,7 @@ assert('时薪随基数更新为 ¥14.37', hint.includes('¥14.37'), hint);
 await click('.tab[data-go="home"]');
 await sleep(150);
 assert('首页时薪同步', (await text('#rateNow')).includes('¥14.37'), await text('#rateNow'));
+await sleep(2300);
 await shot('e2e-home-settings');
 
 console.log('\n[7] 控制台错误');

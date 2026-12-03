@@ -56,14 +56,17 @@ index.html               页面骨架
 assets/style.css         样式（海边蓝色系 + 硬边框卡片）
 assets/pay.js            薪资计算核心（纯函数，可单独测试）
 assets/app.js            交互逻辑
-art/sprites.js           像素小图标（冰棒 / 太阳 / 浪花 / 贝壳）
-art/illustration.js      角色插画（矢量 SVG，三态：平静 / 开心 / 睡着）
-art/style-guide.md       美术规范：色板 / 栅格 / 组件语汇
-art/hero.html            美术板，直接打开可看角色三态与多种尺寸
-tests/pay.test.mjs       薪资算法单元测试
-tests/seed.html          演示数据种子（开发/截图用）
-tools/e2e.mjs            端到端交互测试（CDP 驱动 Chrome）
-tools/gen-icon.mjs       从角色插画生成应用图标
+art/sprites.js                 像素小图标（冰棒 / 太阳 / 浪花 / 贝壳）
+art/illustration.js            原图角色组件（所有状态使用同一张图）
+art/style-guide.md             美术规范：色板 / 原图素材 / 组件语汇
+art/hero.html                  原图与应用图标预览
+assets/steam-summer-original.jpg 用户提供的完整原图
+assets/steam-girl.png          原图第二格角色裁切
+assets/icon-192.png / icon-512.png 原图裁切应用图标
+tests/pay.test.mjs             薪资算法单元测试
+tests/seed.html                演示数据种子（开发/截图用）
+tools/e2e.mjs                  端到端交互测试（CDP 驱动 Chrome）
+tools/gen-icon.mjs             从完整原图重新裁切角色与图标
 sw.js / manifest.webmanifest
 ```
 
@@ -79,9 +82,9 @@ node tools/e2e.mjs
 
 端到端覆盖：空状态 → 打卡 → 下班 → 改时间 → 记录列表 → 补记周末 → 统计金额 → 改加班基数 → 控制台零报错。
 
-美术流程：先在 `art/style-guide.md` 定色板 → 在 `art/illustration.js` 里用 SVG 画角色（矢量，任意尺寸都干净）→ 打开 `art/hero.html` 检查三态与缩放 → 再写界面。
+角色素材：直接使用用户提供的 Steam 夏日活动原图，第二格裁切为首页角色，头部区域裁切为应用图标；不重绘、不生成三态、不改变角色设定。打开 `art/hero.html` 可检查裁切与完整原图。
 
-配色：深海藏青 `#1B3A57` 打底，海水蓝 `#2E90C8` 做主操作，浅海 `#A8DFF3` 做填充，珊瑚橙 `#FF8A6B` 标加班，角色用粉发 `#FFA9C6` + 藏青制服 `#2A3358` + 暖黄 `#FFC94A`。
+界面配色：深海藏青 `#1B3A57` 打底，海水蓝 `#2E90C8` 做主操作，浅海 `#A8DFF3` 做填充，珊瑚橙 `#FF8A6B` 标加班；角色图片保留原始配色。
 
 ## 部署到 GitHub Pages
 

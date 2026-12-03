@@ -2,39 +2,31 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>角色插画预览</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原图角色预览</title>
 <style>
-  body {
-    margin: 0; padding: 28px;
-    background: #EFF9FD;
-    background-image: radial-gradient(rgba(27,58,87,.08) 1px, transparent 1px);
-    background-size: 8px 8px;
-    display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start;
-    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
-  }
-  .cell { background: #fff; border: 2px solid #1B3A57; box-shadow: 4px 4px 0 #1B3A57; padding: 12px 12px 8px; }
-  .cell svg { width: 180px; height: 198px; display: block; }
-  .cell p { margin: 8px 0 0; text-align: center; font-size: 11px; letter-spacing: .1em; color: #5C7C94; }
-  .small svg { width: 64px; height: 70px; }
-  .mid svg { width: 96px; height: 106px; }
+  body { margin: 0; padding: 28px; background: #EFF9FD; color: #1B3A57; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  p { margin: 0 0 22px; color: #5C7C94; }
+  .row { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .cell { background: #fff; border: 2px solid #1B3A57; box-shadow: 4px 4px 0 #1B3A57; padding: 12px; }
+  .cell img { display: block; object-fit: cover; }
+  .hero-large { width: 169px; height: 244px; }
+  .hero-small { width: 84px; height: 121px; }
+  .icon { width: 128px; height: 128px; }
+  .original { max-width: min(100%, 841px); height: auto; }
+  .cell p { margin: 10px 0 0; text-align: center; font-size: 11px; letter-spacing: .08em; }
 </style>
 </head>
 <body>
-<script src="illustration.js"></script>
-<script>
-  var moods = ['idle', 'happy', 'sleep'];
-  moods.forEach(function (m) {
-    var d = document.createElement('div');
-    d.className = 'cell';
-    d.innerHTML = Hero.render(m) + '<p>' + m + '</p>';
-    document.body.appendChild(d);
-  });
-  [['mid', 'idle'], ['small', 'idle'], ['small', 'happy']].forEach(function (p) {
-    var d = document.createElement('div');
-    d.className = 'cell ' + p[0];
-    d.innerHTML = Hero.render(p[1]) + '<p>' + p[0] + '</p>';
-    document.body.appendChild(d);
-  });
-</script>
+<h1>原图角色预览</h1>
+<p>直接使用用户提供的图片裁切，不重绘、不改变角色设定。</p>
+<div class="row">
+  <div class="cell"><img class="hero-large" src="../assets/steam-girl.png" alt="原图第二格角色裁切"><p>首页原图裁切</p></div>
+  <div class="cell"><img class="hero-small" src="../assets/steam-girl.png" alt="实际显示尺寸"><p>84 × 121</p></div>
+  <div class="cell"><img class="icon" src="../assets/icon-192.png" alt="原图应用图标"><p>应用图标</p></div>
+</div>
+<h1 style="margin-top:32px">完整原图</h1>
+<div class="cell"><img class="original" src="../assets/steam-summer-original.jpg" alt="用户提供的 Steam 夏日活动原图"></div>
 </body>
 </html>
