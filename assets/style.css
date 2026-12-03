@@ -190,12 +190,12 @@ h1, h2, h3, p { margin: 0; }
   min-height: 17px;
 }
 .mascot-float {
-  width: 52px;
-  height: 65px;
+  width: 56px;
+  height: 70px;
   flex: 0 0 auto;
   margin-bottom: -6px;
 }
-.mascot-float svg { width: 52px; height: 65px; }
+.mascot-float svg { width: 56px; height: 70px; }
 .mascot-float.bob { animation: bob 3s steps(2) infinite; }
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
 

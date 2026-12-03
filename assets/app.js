@@ -180,7 +180,7 @@
     node.innerHTML = Pixel.render(name);
     var svg = node.querySelector('svg');
     if (svg) {
-      if (node.id === 'catFloat') { svg.style.width = '52px'; svg.style.height = '65px'; }
+      if (node.id === 'catFloat') { svg.style.width = '56px'; svg.style.height = '70px'; }
       if (node.id === 'brandMark') { svg.style.width = '32px'; svg.style.height = '40px'; }
     }
   }

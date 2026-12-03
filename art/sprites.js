@@ -162,12 +162,12 @@
     g.row(1, CX - 7, CX - 5, 'a');
     g.row(2, CX - 8, CX - 4, 'a');
     g.set(CX - 6, 1, 'i');
-    g.set(CX - 6, 2, 'i');
+    g.row(2, CX - 7, CX - 5, 'i');
     g.set(CX + 6, 0, 'a');
     g.row(1, CX + 5, CX + 7, 'a');
     g.row(2, CX + 4, CX + 8, 'a');
     g.set(CX + 6, 1, 'i');
-    g.set(CX + 6, 2, 'i');
+    g.row(2, CX + 5, CX + 7, 'i');
     g.row(3, CX - 4, CX + 4, 'a');
     g.row(4, CX - 5, CX + 5, 'a');
     g.rect(CX - 6, 5, CX + 6, 7, 'a');
