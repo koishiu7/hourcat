@@ -1,0 +1,20 @@
+{
+  "name": "工时喵 · 打卡与加班费",
+  "short_name": "工时喵",
+  "description": "可爱像素风的工时记录工具：上下班一按，自动算平日 1.5 倍、周末 2 倍加班费。",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF7EC",
+  "theme_color": "#FFF7EC",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

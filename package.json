@@ -1,0 +1,13 @@
+{
+  "name": "hourcat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "工时喵 · 可爱像素风工时记录与加班费计算",
+  "scripts": {
+    "test": "node --test tests/pay.test.mjs",
+    "serve": "python -m http.server 8765",
+    "icon": "node tools/gen-icon.mjs"
+  },
+  "keywords": ["timesheet", "overtime", "pixel-art", "pwa"],
+  "license": "MIT"
+}

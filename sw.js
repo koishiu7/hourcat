@@ -1,0 +1,47 @@
+/* 工时喵 · 离线缓存
+   策略：network-first —— 联网时永远拿最新文件，断网时回退到缓存。
+   这样改了样式/脚本，用户刷新就能看到，不需要手动清缓存。 */
+const CACHE = 'hourcat-v2';
+const ASSETS = [
+  './',
+  './index.html',
+  './assets/style.css',
+  './assets/app.js',
+  './assets/pay.js',
+  './assets/icon.svg',
+  './art/sprites.js',
+  './manifest.webmanifest'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+
+  e.respondWith(
+    fetch(e.request, { cache: 'no-store' })
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(e.request).then((hit) => hit || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))
+      )
+  );
+});

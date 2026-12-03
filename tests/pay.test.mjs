@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const Pay = require('../assets/pay.js');
+
+const S = { baseSalary: 5000, otBase: 2350, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60 };
+const RATE = 2350 / 21.75 / 8; // 13.505747126...
+
+const rec = (date, tin, tout, extra = {}) => Object.assign({ date, in: tin, out: tout, breakMin: 60, dayType: 'auto' }, extra);
+
+test('时薪 = 2350 ÷ 21.75 ÷ 8', () => {
+  assert.ok(Math.abs(Pay.hourlyRate(S) - RATE) < 1e-9);
+  assert.equal(Pay.hourlyRate(S).toFixed(2), '13.51');
+});
+
+test('底薪与倍数可被设置覆盖', () => {
+  const s = Pay.normalizeSettings({ baseSalary: '6000', otBase: '2500', weekdayRate: '1.5' });
+  assert.equal(s.baseSalary, 6000);
+  assert.equal(s.otBase, 2500);
+  assert.equal(s.monthDays, 21.75); // 未填 -> 默认
+  assert.equal(Pay.hourlyRate(s).toFixed(4), (2500 / 174).toFixed(4));
+});
+
+test('坏数据回落到默认值', () => {
+  const s = Pay.normalizeSettings({ monthDays: 0, stdHours: -1, breakMin: 'abc', otBase: null });
+  assert.equal(s.monthDays, 21.75);
+  assert.equal(s.stdHours, 8);
+  assert.equal(s.breakMin, 60);
+  assert.equal(s.otBase, 2350);
+});
+
+test('工作日满 8 小时：不计加班费', () => {
+  const c = Pay.calcRecord(rec('2026-12-01', '09:00', '18:00'), S);
+  assert.equal(c.type, 'workday');
+  assert.equal(c.minutes, 480);
+  assert.equal(c.otMinutes, 0);
+  assert.equal(c.pay, 0);
+});
+
+test('工作日 10.5 小时：2.5 小时 ×1.5', () => {
+  const c = Pay.calcRecord(rec('2026-12-01', '09:00', '20:30'), S);
+  assert.equal(c.minutes, 630);
+  assert.equal(c.otMinutes, 150);
+  assert.equal(c.pay, 50.65);
+});
+
+test('周六 7 小时：全额 ×2', () => {
+  const c = Pay.calcRecord(rec('2026-12-05', '10:00', '18:00'), S);
+  assert.equal(c.type, 'weekend');
+  assert.equal(c.hours, 7);
+  assert.equal(c.pay, 189.08);
+});
+
+test('法定节假日 8 小时：×3', () => {
+  const c = Pay.calcRecord(rec('2026-12-01', '09:00', '18:00', { dayType: 'holiday' }), S);
+  assert.equal(c.pay, 324.14);
+});
+
+test('跨夜班 22:00 → 06:00 计 8 小时', () => {
+  const c = Pay.calcRecord(rec('2026-12-02', '22:00', '06:00', { breakMin: 0 }), S);
+  assert.equal(c.overnight, true);
+  assert.equal(c.minutes, 480);
+});
+
+test('休息时长从工时里扣掉，且不会扣成负数', () => {
+  assert.equal(Pay.calcRecord(rec('2026-12-01', '09:00', '12:00'), S).minutes, 120); // 3h - 1h
+  assert.equal(Pay.calcRecord(rec('2026-12-01', '09:00', '09:30'), S).minutes, 0);
+  assert.equal(Pay.calcRecord(rec('2026-12-01', '09:00', '09:00'), S).minutes, 0);
+});
+
+test('没有下班时间 -> 0 小时（进行中）', () => {
+  const c = Pay.calcRecord({ date: '2026-12-01', in: '09:00', out: '', breakMin: 60 }, S);
+  assert.equal(c.minutes, 0);
+  assert.equal(c.pay, 0);
+});
+
+test('月度汇总：底薪 + 各类加班费', () => {
+  const records = [
+    rec('2026-12-01', '09:00', '20:30'),                    // 平日 10.5h，加班 2.5h
+    rec('2026-12-05', '10:00', '18:00'),                    // 周六 7h
+    rec('2026-12-06', '12:00', '16:00', { breakMin: 0 }),   // 周日 4h
+    rec('2026-11-30', '09:00', '18:00')                     // 上个月，不应计入
+  ];
+  const sum = Pay.summarize(records, '2026-12', S);
+  assert.equal(sum.totals.days, 3);
+  assert.equal(sum.totals.minutes, 1290);       // 21.5h
+  assert.equal(sum.totals.workdayOtMinutes, 150);
+  assert.equal(sum.totals.weekendMinutes, 660); // 7h + 4h
+  assert.equal(sum.totals.pay, 347.78);
+  assert.equal(sum.gross, 5347.78);
+  assert.equal(sum.list[0].rec.date, '2026-12-06'); // 按日期倒序
+});
+
+test('金额格式', () => {
+  assert.equal(Pay.money(0), '¥0.00');
+  assert.equal(Pay.money(13.5), '¥13.50');
+  assert.equal(Pay.money(5347.78), '¥5,347.78');
+  assert.equal(Pay.money(1234567.891), '¥1,234,567.89');
+  assert.equal(Pay.money(-5), '-¥5.00');
+});
+
+test('时长格式', () => {
+  assert.equal(Pay.durationText(0), '0h00');
+  assert.equal(Pay.durationText(59), '0h59');
+  assert.equal(Pay.durationText(630), '10h30');
+  assert.equal(Pay.durationText(1440), '24h00');
+});
+
+test('时间解析', () => {
+  assert.equal(Pay.toMinutes('9:05'), 545);
+  assert.equal(Pay.toMinutes('24:00'), 1440);
+  assert.equal(Pay.toMinutes('24:30'), null);
+  assert.equal(Pay.toMinutes('9:5'), null);
+  assert.equal(Pay.toMinutes('abc'), null);
+  assert.equal(Pay.toMinutes(''), null);
+});
+
+test('日期推断：周六日算周末', () => {
+  assert.equal(Pay.inferDayType('2026-12-03'), 'workday'); // 周四
+  assert.equal(Pay.inferDayType('2026-12-05'), 'weekend'); // 周六
+  assert.equal(Pay.inferDayType('2026-12-06'), 'weekend'); // 周日
+});

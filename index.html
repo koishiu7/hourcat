@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>工时喵 · 打工时长与加班费</title>
+<meta name="description" content="可爱像素风的工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
+<meta name="theme-color" content="#FFF7EC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand-mark" id="brandMark"></div>
+    <div class="brand-txt">
+      <h1>工时喵</h1>
+      <p>把每一小时，都换成小鱼干</p>
+    </div>
+    <button class="top-btn" id="btnJumpStats" type="button" title="本月加班费">
+      <span data-icon="fish"></span>
+      <span class="top-pay"><b>本月加班</b><i id="topPay">¥0.00</i></span>
+    </button>
+  </header>
+
+  <main>
+    <!-- ============ 打卡 ============ -->
+    <section class="view" data-view="home">
+      <div class="card">
+        <div class="row-between">
+          <span class="eyebrow" id="todayLabel">—</span>
+          <span class="pill" id="todayPill">未打卡</span>
+        </div>
+
+        <div class="clock-wrap">
+          <div>
+            <div class="clock" id="clock">--:--:--</div>
+            <div class="clock-sub" id="clockSub">猫在打盹，等你开工</div>
+          </div>
+          <div class="cat-float bob" id="catFloat"></div>
+        </div>
+
+        <div class="bar-wrap">
+          <div class="bar"><i id="barNormal"></i><i id="barOt" class="ot"></i></div>
+          <div class="bar-note">
+            <span id="todayBarNote">0h00 / 8h00</span>
+            <span id="todayBarRight">今日 ¥0.00</span>
+          </div>
+        </div>
+
+        <div class="punch-row">
+          <button class="btn btn-main" id="btnPunch" type="button">上班打卡</button>
+          <button class="btn btn-sub" id="btnEditToday" type="button">补记</button>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="mini-card">
+          <span class="mini-label">今日工时</span>
+          <strong id="statHours">0h00</strong>
+          <em id="statHoursNote">目标 8h</em>
+        </div>
+        <div class="mini-card">
+          <span class="mini-label">今日加班费</span>
+          <strong id="statPay">¥0.00</strong>
+          <em id="statPayNote">平日 ×1.5</em>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">本月小结</div>
+        <div class="hour-grid three" id="monthMini"></div>
+      </div>
+
+      <div class="card">
+        <div class="rate-line">
+          <span>加班时薪</span>
+          <strong id="rateNow">¥13.51 / h</strong>
+        </div>
+        <p class="formula" id="rateFormula">2350 ÷ 21.75 ÷ 8</p>
+        <div class="tag-row">
+          <span class="tag">平日 ×1.5</span>
+          <span class="tag">周末 ×2</span>
+          <span class="tag">节假日 ×3</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 记录 ============ -->
+    <section class="view" data-view="records" hidden>
+      <div class="month-nav">
+        <button class="nav-btn" id="prevMonth" type="button" aria-label="上个月"><span data-icon="left"></span></button>
+        <div class="month-label">
+          <strong id="monthLabel">—</strong>
+          <span id="monthSub">—</span>
+        </div>
+        <button class="nav-btn" id="nextMonth" type="button" aria-label="下个月"><span data-icon="right"></span></button>
+      </div>
+
+      <div class="card list-card" id="recList"></div>
+
+      <button class="btn btn-ghost btn-block" id="btnAdd" type="button">+ 补记一笔</button>
+    </section>
+
+    <!-- ============ 统计 ============ -->
+    <section class="view" data-view="stats" hidden>
+      <div class="card">
+        <span class="eyebrow">本月预估应发</span>
+        <div class="pay-big" id="payBig">¥0.00</div>
+        <div class="pay-note" id="payNote">底薪 + 加班费 · 税前估算</div>
+        <div class="pay-rows" id="payRows"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">工时分布</div>
+        <div class="hour-grid" id="hourGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">每日工时</div>
+        <div class="chart" id="chart"></div>
+        <div class="chart-axis" id="chartAxis"></div>
+        <div class="chart-legend">
+          <span><b style="background:var(--mint)"></b>正常</span>
+          <span><b style="background:var(--butter)"></b>加班</span>
+          <span><b style="background:var(--sky)"></b>周末</span>
+        </div>
+      </div>
+
+      <p class="hint" id="statsHint" style="padding:0 4px"></p>
+    </section>
+
+    <!-- ============ 设置 ============ -->
+    <section class="view" data-view="settings" hidden>
+      <div class="card">
+        <div class="card-title">薪资参数</div>
+        <label class="field">
+          <span>底薪（元 / 月）</span>
+          <input id="inBase" type="number" inputmode="decimal" min="0" step="100">
+        </label>
+        <label class="field">
+          <span>加班基数（元 / 月）</span>
+          <input id="inOtBase" type="number" inputmode="decimal" min="0" step="10">
+        </label>
+        <div class="presets" id="otPresets"></div>
+
+        <div class="field-2">
+          <label class="field">
+            <span>月计薪天数</span>
+            <input id="inMonthDays" type="number" inputmode="decimal" min="1" step="0.25">
+          </label>
+          <label class="field">
+            <span>日标准工时</span>
+            <input id="inStdHours" type="number" inputmode="decimal" min="1" step="0.5">
+          </label>
+        </div>
+
+        <div class="field-2">
+          <label class="field">
+            <span>平日倍数</span>
+            <input id="inWeekdayRate" type="number" inputmode="decimal" min="1" step="0.1">
+          </label>
+          <label class="field">
+            <span>周末倍数</span>
+            <input id="inWeekendRate" type="number" inputmode="decimal" min="1" step="0.1">
+          </label>
+        </div>
+
+        <div class="field-2">
+          <label class="field">
+            <span>节假日倍数</span>
+            <input id="inHolidayRate" type="number" inputmode="decimal" min="1" step="0.1">
+          </label>
+          <label class="field">
+            <span>默认休息（分钟）</span>
+            <input id="inBreak" type="number" inputmode="numeric" min="0" step="10">
+          </label>
+        </div>
+
+        <p class="hint" id="rateHint"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">数据</div>
+        <div class="data-row">
+          <button class="btn btn-sub" id="btnExport" type="button">导出备份</button>
+          <button class="btn btn-sub" id="btnImport" type="button">导入备份</button>
+          <button class="btn btn-danger" id="btnClear" type="button">清空记录</button>
+        </div>
+        <input type="file" id="fileImport" accept="application/json,.json" hidden>
+        <p class="hint">所有记录只保存在这台设备的浏览器里，不会上传到任何服务器。</p>
+      </div>
+
+      <div class="card about">
+        <div class="card-title">关于</div>
+        <p>
+          工时喵 v1.0 · 可爱像素风打工记账。<br>
+          平日超出 8 小时的部分按 1.5 倍计，周末全天 2 倍，法定节假日 3 倍。<br>
+          底薪按整月计，不随缺勤扣减，结果仅作参考。
+        </p>
+        <p style="margin-top:8px">素材与规范：<a href="art/preview.html">美术板</a> · <a href="README.md">README</a></p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar">
+    <button class="tab active" type="button" data-go="home"><span class="ic-box" data-icon="clock"></span>打卡</button>
+    <button class="tab" type="button" data-go="records"><span class="ic-box" data-icon="list"></span>记录</button>
+    <button class="tab" type="button" data-go="stats"><span class="ic-box" data-icon="chart"></span>统计</button>
+    <button class="tab" type="button" data-go="settings"><span class="ic-box" data-icon="gear"></span>设置</button>
+  </nav>
+</div>
+
+<!-- ============ 记录编辑弹层 ============ -->
+<div class="sheet-backdrop" id="sheetBackdrop" hidden>
+  <form class="sheet" id="sheetForm" novalidate>
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <strong id="sheetTitle">补记一笔</strong>
+      <button class="x" type="button" id="sheetClose" aria-label="关闭"><span data-icon="x"></span></button>
+    </div>
+
+    <div class="field-2">
+      <label class="field">
+        <span>日期</span>
+        <input type="date" id="fDate" required>
+      </label>
+      <label class="field">
+        <span>休息（分钟）</span>
+        <input type="number" id="fBreak" min="0" step="10" inputmode="numeric">
+      </label>
+    </div>
+
+    <div class="field-2">
+      <label class="field">
+        <span>上班</span>
+        <input type="time" id="fIn" required>
+      </label>
+      <label class="field">
+        <span>下班（留空 = 进行中）</span>
+        <input type="time" id="fOut">
+      </label>
+    </div>
+
+    <label class="field">
+      <span>当天性质</span>
+      <select id="fType">
+        <option value="auto">自动判断（按星期）</option>
+        <option value="workday">工作日</option>
+        <option value="weekend">周末</option>
+        <option value="holiday">法定节假日</option>
+      </select>
+    </label>
+
+    <label class="field">
+      <span>备注</span>
+      <input type="text" id="fNote" maxlength="40" placeholder="选填，比如「赶版本」">
+    </label>
+
+    <div class="sheet-preview" id="fPreview">—</div>
+
+    <div class="sheet-actions">
+      <button class="btn btn-danger" type="button" id="btnDelete">删除</button>
+      <button class="btn btn-main" type="submit">保存</button>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="art/sprites.js"></script>
+<script src="assets/pay.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
