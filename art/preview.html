@@ -3,140 +3,108 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>工时喵 · 美术板</title>
+<title>工时娘 · 美术板</title>
 <style>
-  :root{
-    --paper:#FFF7EC; --card:#FFFDF7; --ink:#3B3350; --ink-soft:#6E6784;
-    --pink:#FF8FA3; --pink-l:#FFB6C8; --mint:#8FDCC0; --sky:#A8CDF5;
-    --butter:#FFD98E; --line:#E6DCCB;
-    --mono: ui-monospace,"Cascadia Mono",Consolas,monospace;
-    --sans:"PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif;
+  :root {
+    --paper: #FFF2F7; --card: #fff; --ink: #28304C; --ink-soft: #6B7392;
+    --pink: #FF5C9E; --pink-l: #FFC0DA; --navy: #2B3358; --navy-l: #6F7BC4;
+    --yellow: #FFC94A; --blue: #7FC8F8; --line: #EFD8E4;
+    --mono: ui-monospace, Consolas, monospace;
+    --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   }
-  *{box-sizing:border-box}
-  body{
-    margin:0; padding:32px 20px 64px; background:var(--paper); color:var(--ink);
-    font-family:var(--sans);
-    background-image:radial-gradient(rgba(59,51,80,.07) 1px, transparent 1px);
-    background-size:8px 8px;
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 20px 60px; background: var(--paper); color: var(--ink);
+    font-family: var(--sans);
+    background-image: radial-gradient(rgba(40,48,76,.10) 1px, transparent 1px);
+    background-size: 8px 8px;
   }
-  .wrap{max-width:860px;margin:0 auto}
-  header{display:flex;gap:16px;align-items:center;margin-bottom:8px}
-  h1{font-size:26px;letter-spacing:.06em;margin:0}
-  .sub{font-size:12px;color:var(--ink-soft);letter-spacing:.18em;margin:6px 0 0}
-  h2{
-    font-size:13px;letter-spacing:.2em;margin:40px 0 14px;padding-left:10px;
-    border-left:4px solid var(--pink);text-transform:uppercase;
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 24px; letter-spacing: .12em; margin: 0 0 4px; }
+  .sub { font-size: 12px; color: var(--ink-soft); letter-spacing: .1em; margin-bottom: 24px; }
+  h2 { font-size: 12px; letter-spacing: .22em; color: var(--ink-soft); margin: 28px 0 12px; }
+  .pixel { display: block; image-rendering: pixelated; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; }
+  .chip {
+    background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink);
+    padding: 12px; text-align: center;
   }
-  .panel{
-    background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);
-    padding:20px;margin-bottom:24px;
+  .chip span { display: block; font-size: 10px; letter-spacing: .1em; color: var(--ink-soft); margin-top: 8px; font-family: var(--mono); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .sw { width: 96px; background: var(--card); border: 2px solid var(--ink); }
+  .sw i { display: block; height: 46px; border-bottom: 2px solid var(--ink); }
+  .sw b { display: block; font-size: 10px; padding: 5px 7px 0; letter-spacing: .06em; }
+  .sw code { display: block; font-size: 9.5px; padding: 0 7px 6px; color: var(--ink-soft); font-family: var(--mono); }
+  .note { font-size: 12px; line-height: 1.9; color: var(--ink-soft); max-width: 640px; }
+  .btnrow { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .b {
+    border: 2px solid var(--ink); padding: 10px 14px; font-size: 13px; font-weight: 800;
+    letter-spacing: .1em; box-shadow: 0 4px 0 var(--ink); background: var(--card);
   }
-  .palette{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
-  .sw{border:1px solid var(--ink)}
-  .sw i{display:block;height:44px}
-  .sw span{display:block;padding:6px 8px;font-size:11px;font-family:var(--mono);border-top:1px solid var(--ink);background:#fff}
-  .sw b{display:block;font-family:var(--sans);font-size:11px;color:var(--ink-soft);letter-spacing:.06em}
-  .sprites{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-end}
-  .sp{text-align:center}
-  .sp .box{display:flex;align-items:flex-end;justify-content:center;height:150px}
-  .sp .pixel{display:block;width:auto;height:auto}
-  .sp code{display:block;font-size:11px;margin-top:8px;color:var(--ink-soft)}
-  .row{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
-  .btn{
-    font:inherit;font-weight:800;font-size:15px;letter-spacing:.06em;cursor:pointer;
-    background:var(--pink);color:#fff;border:2px solid var(--ink);
-    box-shadow:0 4px 0 var(--ink);padding:12px 22px;margin-bottom:4px;
-    transition:transform 120ms steps(3), box-shadow 120ms steps(3);
-  }
-  .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
-  .btn.ghost{background:var(--card);color:var(--ink);box-shadow:0 4px 0 var(--line)}
-  .chip{font-size:11px;padding:4px 8px;border:1px solid var(--ink);background:var(--card);letter-spacing:.08em}
-  .chip.wk{background:var(--sky)} .chip.od{background:var(--pink-l)} .chip.hd{background:var(--pink)}
-  .card-demo{width:280px;background:var(--card);border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:16px}
-  .card-demo .t{font-size:11px;letter-spacing:.16em;color:var(--ink-soft)}
-  .card-demo .big{font-family:var(--mono);font-size:34px;letter-spacing:.02em;margin:6px 0 2px}
-  .bar{height:8px;background:var(--line);border:1px solid var(--ink);display:flex;gap:0;padding:0}
-  .bar i{display:block;width:8px;height:100%;background:var(--mint);border-right:1px solid var(--card)}
-  .ok{font-size:12px;font-family:var(--mono);color:#2E7D5B}
-  .bad{font-size:12px;font-family:var(--mono);color:#B23A48}
-  footer{font-size:11px;color:var(--ink-soft);letter-spacing:.1em;margin-top:40px}
-  .pixel{image-rendering:pixelated}
+  .b.p { background: var(--pink); color: #fff; }
+  .b.y { background: var(--yellow); }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <span id="hero"></span>
-    <div>
-      <h1>工时喵 · 美术板</h1>
-      <p class="sub">PIXEL / CREAM / KAWAII — v1</p>
-    </div>
-  </header>
+  <h1>工时娘 · 美术板</h1>
+  <div class="sub">PIXEL ART BOARD / 夏日特卖配色 · 27 × 34 栅格</div>
 
-  <h2>01 色板</h2>
-  <div class="panel"><div class="palette" id="palette"></div></div>
-
-  <h2>02 像素素材（8×）</h2>
-  <div class="panel">
-    <div class="sprites" id="sprites"></div>
-    <p id="audit" class="ok" style="margin:18px 0 0"></p>
+  <h2>角色三态</h2>
+  <div class="row">
+    <div class="chip" data-sprite="girl" data-size="4"></div>
+    <div class="chip" data-sprite="girl-happy" data-size="4"></div>
+    <div class="chip" data-sprite="girl-sleep" data-size="4"></div>
   </div>
 
-  <h2>03 组件样例</h2>
-  <div class="panel">
-    <div class="row" style="margin-bottom:24px">
-      <button class="btn">上班打卡</button>
-      <button class="btn ghost">补记一笔</button>
-      <span class="chip">工作日</span>
-      <span class="chip wk">周末 ×2</span>
-      <span class="chip od">加班 1.5×</span>
-      <span class="chip hd">节假日 ×3</span>
-    </div>
-    <div class="card-demo">
-      <div class="t">今日 · 12月3日 周四</div>
-      <div class="big">07:42:10</div>
-      <div style="font-size:11px;color:var(--ink-soft);margin-bottom:10px">已打卡 09:00 → 进行中</div>
-      <div class="bar"><i></i><i></i><i></i><i></i><i></i></div>
-      <div style="font-size:11px;margin-top:8px">5 / 8 小时</div>
-    </div>
+  <h2>头像与小图标</h2>
+  <div class="row">
+    <div class="chip" data-sprite="girl-head" data-size="3"></div>
+    <div class="chip" data-sprite="girl-head-happy" data-size="3"></div>
+    <div class="chip" data-sprite="popsicle" data-size="3"></div>
+    <div class="chip" data-sprite="sun" data-size="3"></div>
+    <div class="chip" data-sprite="wave" data-size="3"></div>
+    <div class="chip" data-sprite="spark" data-size="3"></div>
   </div>
 
-  <footer>素材源文件：art/sprites.js ｜ 规范：art/style-guide.md</footer>
+  <h2>色板</h2>
+  <div class="swatches" id="sw"></div>
+
+  <h2>组件</h2>
+  <div class="btnrow">
+    <button class="b p">上班打卡</button>
+    <button class="b y">已收工</button>
+    <button class="b">补记</button>
+  </div>
+
+  <h2>规范</h2>
+  <p class="note">
+    线稿统一 1px 深藏青描边（#28304C），只用正面光源，不画渐变。<br>
+    主色荧光粉 #FF5C9E 只用于「主操作」，暖黄 #FFC94A 表示加班 / 已完成，蓝紫 #6F7BC4 表示正常工时。<br>
+    硬阴影一律 4px 偏移、零模糊，按下时位移到 1px，保持像素手感。<br>
+    角色只做左右对称的正面半身像，方便以后增加表情而不用重画。
+  </p>
 </div>
 
 <script src="sprites.js"></script>
 <script>
-  var P = window.Pixel;
-
-  document.getElementById('hero').innerHTML = P.render('cat-happy');
-  document.getElementById('hero').style.cssText = 'display:block;width:80px;height:72px;flex:0 0 auto';
-  document.querySelector('#hero svg').style.cssText = 'width:80px;height:72px;display:block';
-
-  var names = { 'o':'墨线', w:'猫毛', p:'耳内', e:'眼睛', b:'腮红', m:'嘴', y:'鱼干黄', r:'桃粉', c:'薄荷', s:'阴影' };
-  var pal = document.getElementById('palette');
-  Object.keys(P.PALETTE).forEach(function (k) {
-    var v = P.PALETTE[k];
-    var d = document.createElement('div');
-    d.className = 'sw';
-    d.innerHTML = '<i style="background:' + v + '"></i><span>' + v.toUpperCase() + '<b>' + (names[k] || k) + '</b></span>';
-    pal.appendChild(d);
+  document.querySelectorAll('[data-sprite]').forEach(function (box) {
+    var name = box.getAttribute('data-sprite');
+    var size = parseInt(box.getAttribute('data-size'), 10) || 3;
+    var rows = window.Pixel.SPRITES[name];
+    var svg = window.Pixel.render(name);
+    box.insertAdjacentHTML('afterbegin', svg);
+    var node = box.querySelector('svg');
+    node.style.width = (rows[0].length * size) + 'px';
+    node.style.height = (rows.length * size) + 'px';
+    box.insertAdjacentHTML('beforeend', '<span>' + name + ' · ' + rows[0].length + '×' + rows.length + '</span>');
   });
 
-  var box = document.getElementById('sprites');
-  Object.keys(P.SPRITES).forEach(function (n) {
-    var rows = P.SPRITES[n];
-    var w = rows[0].length * 8, h = rows.length * 8;
-    var el = document.createElement('div');
-    el.className = 'sp';
-    el.innerHTML = '<div class="box">' + P.render(n) + '</div><code>' + n + ' · ' + rows[0].length + '×' + rows.length + '</code>';
-    el.querySelector('svg').style.cssText = 'width:' + w + 'px;height:' + h + 'px';
-    box.appendChild(el);
-  });
-
-  var problems = P.audit();
-  var a = document.getElementById('audit');
-  if (problems.length) { a.className = 'bad'; a.textContent = '✕ 栅格校验失败：' + problems.join(' / '); }
-  else { a.className = 'ok'; a.textContent = '✓ 栅格校验通过：所有素材行宽一致'; }
+  var keys = ['o', 'k', 's', 'b', 'a', 'h', 'n', 'p'];
+  document.getElementById('sw').innerHTML = keys.map(function (k) {
+    var c = window.Pixel.PALETTE[k];
+    return '<div class="sw"><i style="background:' + c + '"></i><b>' + k + '</b><code>' + c + '</code></div>';
+  }).join('');
 </script>
 </body>
 </html>

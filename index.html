@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>工时喵 · 打工时长与加班费</title>
-<meta name="description" content="可爱像素风的工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
-<meta name="theme-color" content="#FFF7EC">
+<title>工时娘 · 打工时长与加班费</title>
+<meta name="description" content="像素风工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
+<meta name="theme-color" content="#FFF2F7">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -19,11 +19,11 @@
   <header class="topbar">
     <div class="brand-mark" id="brandMark"></div>
     <div class="brand-txt">
-      <h1>工时喵</h1>
-      <p>把每一小时，都换成小鱼干</p>
+      <h1>工时娘</h1>
+      <p>每一小时，都是一根冰棒</p>
     </div>
     <button class="top-btn" id="btnJumpStats" type="button" title="本月加班费">
-      <span data-icon="fish"></span>
+      <span data-icon="popsicle"></span>
       <span class="top-pay"><b>本月加班</b><i id="topPay">¥0.00</i></span>
     </button>
   </header>
@@ -40,9 +40,9 @@
         <div class="clock-wrap">
           <div>
             <div class="clock" id="clock">--:--:--</div>
-            <div class="clock-sub" id="clockSub">猫在打盹，等你开工</div>
+            <div class="clock-sub" id="clockSub">帽子里还空着，等你开工</div>
           </div>
-          <div class="cat-float bob" id="catFloat"></div>
+          <div class="mascot-float bob" id="catFloat"></div>
         </div>
 
         <div class="bar-wrap">
@@ -89,6 +89,12 @@
           <span class="tag">节假日 ×3</span>
         </div>
       </div>
+
+      <div class="foot-note">
+        <span data-deco="sun" data-w="20"></span>
+        <span data-deco="spark" data-w="14"></span>
+        <p>风里雨里，记得按时吃饭。</p>
+      </div>
     </section>
 
     <!-- ============ 记录 ============ -->
@@ -126,9 +132,9 @@
         <div class="chart" id="chart"></div>
         <div class="chart-axis" id="chartAxis"></div>
         <div class="chart-legend">
-          <span><b style="background:var(--mint)"></b>正常</span>
-          <span><b style="background:var(--butter)"></b>加班</span>
-          <span><b style="background:var(--sky)"></b>周末</span>
+          <span><b style="background:var(--navy-l)"></b>正常</span>
+          <span><b style="background:var(--yellow)"></b>加班</span>
+          <span><b style="background:var(--blue)"></b>周末</span>
         </div>
       </div>
 
@@ -199,7 +205,7 @@
       <div class="card about">
         <div class="card-title">关于</div>
         <p>
-          工时喵 v1.0 · 可爱像素风打工记账。<br>
+          工时娘 v1.0 · 像素风打工记账。<br>
           平日超出 8 小时的部分按 1.5 倍计，周末全天 2 倍，法定节假日 3 倍。<br>
           底薪按整月计，不随缺勤扣减，结果仅作参考。
         </p>

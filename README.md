@@ -1,6 +1,6 @@
-# 工时喵 · HourCat
+# 工时娘 · HourGirl
 
-> 可爱像素风打工记账：上班下班一按，自动算平日 1.5 倍、周末 2 倍的加班费。
+> 像素风打工记账：上班下班一按，自动算平日 1.5 倍、周末 2 倍的加班费。
 > 纯前端单页，数据只存在自己的浏览器里。
 
 <p align="center">
@@ -56,7 +56,7 @@ index.html               页面骨架
 assets/style.css         像素风样式
 assets/pay.js            薪资计算核心（纯函数，可单独测试）
 assets/app.js            交互逻辑
-art/sprites.js           像素素材源文件（ASCII 像素图）
+art/sprites.js           像素素材源文件（程序化绘制 + ASCII 小图标）
 art/style-guide.md       美术规范：色板 / 栅格 / 组件语汇
 art/preview.html         美术板，直接打开可看所有素材
 tests/pay.test.mjs       薪资算法单元测试
@@ -70,7 +70,7 @@ sw.js / manifest.webmanifest
 
 ```bash
 npm test                  # 15 条薪资算法用例
-node tools/gen-icon.mjs   # 改了猫咪素材后重新生成图标
+node tools/gen-icon.mjs   # 改了角色素材后重新生成图标
 
 # 端到端（需先启动 http 服务与带调试端口的 Chrome）
 node tools/e2e.mjs
@@ -78,7 +78,9 @@ node tools/e2e.mjs
 
 端到端覆盖：空状态 → 打卡 → 下班 → 改时间 → 记录列表 → 补记周末 → 统计金额 → 改加班基数 → 控制台零报错。
 
-美术流程：先在 `art/style-guide.md` 定色板与栅格 → 在 `art/sprites.js` 里用 ASCII 画猫 → 打开 `art/preview.html` 用 8 倍放大检查 → 再写界面。
+美术流程：先在 `art/style-guide.md` 定色板与栅格 → 在 `art/sprites.js` 里画角色（大图程序化绘制保证左右对称，小图标用 ASCII）→ 打开 `art/preview.html` 放大检查 → 再写界面。
+
+配色取自 Steam 特卖主视觉：深藏青 `#28304C` 打线稿，荧光粉 `#FF5C9E` 做主操作，暖黄 `#FFC94A` 标加班。
 
 ## 部署到 GitHub Pages
 

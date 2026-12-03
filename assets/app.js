@@ -145,13 +145,28 @@
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  function paintDeco() {
+    document.querySelectorAll('[data-deco]').forEach(function (node) {
+      var name = node.getAttribute('data-deco');
+      var rows = Pixel.SPRITES[name];
+      if (!rows) return;
+      node.innerHTML = Pixel.render(name);
+      var svg = node.querySelector('svg');
+      var w = parseFloat(node.getAttribute('data-w')) || 24;
+      if (svg) {
+        svg.style.width = w + 'px';
+        svg.style.height = (w * rows.length / rows[0].length) + 'px';
+      }
+    });
+  }
+
   function paintIcons() {
     document.querySelectorAll('[data-icon]').forEach(function (node) {
       var name = node.getAttribute('data-icon');
-      if (name === 'fish') {
-        node.innerHTML = Pixel.render('fish');
+      if (name === 'popsicle') {
+        node.innerHTML = Pixel.render('popsicle');
         var svg = node.querySelector('svg');
-        if (svg) { svg.style.width = '17px'; svg.style.height = '12.75px'; }
+        if (svg) { svg.style.width = '15px'; svg.style.height = '15px'; }
         return;
       }
       if (ICONS[name]) node.innerHTML = ICONS[name];
@@ -165,8 +180,8 @@
     node.innerHTML = Pixel.render(name);
     var svg = node.querySelector('svg');
     if (svg) {
-      if (node.id === 'catFloat') { svg.style.width = '60px'; svg.style.height = '54px'; }
-      if (node.id === 'brandMark') { svg.style.width = '40px'; svg.style.height = '36px'; }
+      if (node.id === 'catFloat') { svg.style.width = '52px'; svg.style.height = '65px'; }
+      if (node.id === 'brandMark') { svg.style.width = '32px'; svg.style.height = '40px'; }
     }
   }
 
@@ -185,8 +200,8 @@
     pill.className = 'pill';
     if (!rec) {
       pill.textContent = '未打卡';
-      setCat(el('catFloat'), 'cat-sleep');
-      el('clockSub').textContent = '猫在打盹，等你开工';
+      setCat(el('catFloat'), 'girl-sleep');
+      el('clockSub').textContent = '帽子里还空着，等你开工';
       el('btnPunch').textContent = '上班打卡';
       el('btnPunch').className = 'btn btn-main';
       el('btnPunch').disabled = false;
@@ -194,7 +209,7 @@
     } else if (running) {
       pill.textContent = '上班中';
       pill.classList.add('on');
-      setCat(el('catFloat'), 'cat');
+      setCat(el('catFloat'), 'girl');
       el('clockSub').textContent = rec.in + ' 上班 · 已 ' + Pay.durationText(calc.minutes);
       el('btnPunch').textContent = '下班打卡';
       el('btnPunch').className = 'btn btn-main';
@@ -203,7 +218,7 @@
     } else {
       pill.textContent = '已收工';
       pill.classList.add('done');
-      setCat(el('catFloat'), 'cat-happy');
+      setCat(el('catFloat'), 'girl-happy');
       el('clockSub').textContent = rec.in + ' → ' + rec.out + ' · 休息 ' + (typeof rec.breakMin === 'number' ? rec.breakMin : s.breakMin) + ' 分钟';
       el('btnPunch').textContent = '今天已收工';
       el('btnPunch').className = 'btn btn-main done';
@@ -253,7 +268,7 @@
     var box = el('recList');
     if (!list.length) {
       box.innerHTML =
-        '<div class="empty">' + Pixel.render('cat-sleep') +
+        '<div class="empty">' + Pixel.render('girl-sleep') +
         '<p>这个月还没有记录。<br>点下面的「补记一笔」，或者去打卡。</p></div>';
       return;
     }
@@ -442,7 +457,7 @@
     var rec = formRecord();
     var c = Pay.calcRecord(rec, state.settings);
     var box = el('fPreview');
-    if (!rec.in) { box.textContent = '填上上班时间，猫就开始算'; return; }
+    if (!rec.in) { box.textContent = '填上上班时间，我来开始算'; return; }
     if (!rec.out) {
       box.textContent = rec.date + ' ' + rec.in + ' 起 · 进行中 · ' + c.typeLabel;
       return;
@@ -667,7 +682,8 @@
   function init() {
     load();
     paintIcons();
-    setCat(el('brandMark'), 'cat-happy');
+    paintDeco();
+    setCat(el('brandMark'), 'girl-happy');
     bind();
     renderAll();
     var hash = (location.hash || '').replace('#', '');

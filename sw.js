@@ -1,7 +1,7 @@
 /* 工时喵 · 离线缓存
    策略：network-first —— 联网时永远拿最新文件，断网时回退到缓存。
    这样改了样式/脚本，用户刷新就能看到，不需要手动清缓存。 */
-const CACHE = 'hourcat-v2';
+const CACHE = 'hourcat-v3';
 const ASSETS = [
   './',
   './index.html',

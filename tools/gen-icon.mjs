@@ -1,5 +1,5 @@
 /* 生成 assets/icon.svg（应用图标）：
-   把 art/sprites.js 里的猫咪放大 6 倍放进 128×128 画布。
+   把 art/sprites.js 里的少女头像放大 5 倍放进 128×128 画布。
    用法：node tools/gen-icon.mjs
 */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,16 +15,17 @@ vm.createContext(sandbox);
 vm.runInContext(code, sandbox);
 const Pixel = sandbox.window.Pixel;
 
-const inner = Pixel.render('cat').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
-const scale = 6;
-const w = 20 * scale;
-const h = 18 * scale;
+const inner = Pixel.render('girl-head-happy').replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+const rows = Pixel.SPRITES['girl-head-happy'];
+const scale = 4;
+const w = rows[0].length * scale;
+const h = rows.length * scale;
 const ox = (128 - w) / 2;
 const oy = (128 - h) / 2;
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" shape-rendering="crispEdges">
-  <rect width="128" height="128" fill="#FFF7EC"/>
-  <rect x="6" y="6" width="116" height="116" fill="#FFFDF7" stroke="#3B3350" stroke-width="6"/>
+  <rect width="128" height="128" fill="#FF5C9E"/>
+  <rect x="5" y="5" width="118" height="118" fill="#FFF2F7" stroke="#28304C" stroke-width="6"/>
   <g transform="translate(${ox} ${oy}) scale(${scale})">${inner}</g>
 </svg>
 `;
