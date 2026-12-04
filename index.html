@@ -216,6 +216,36 @@
       </div>
 
       <div class="card">
+        <div class="card-title">班次预设</div>
+        <p class="hint" style="margin-bottom:12px">设置标准班次，超出班次总时长即算加班。</p>
+        <div class="shift-row">
+          <span class="shift-tag">上午班</span>
+          <label class="field shift-field">
+            <span>开始</span>
+            <input id="inShiftAMIn" type="time">
+          </label>
+          <span class="shift-sep">—</span>
+          <label class="field shift-field">
+            <span>结束</span>
+            <input id="inShiftAMOut" type="time">
+          </label>
+        </div>
+        <div class="shift-row">
+          <span class="shift-tag">下午班</span>
+          <label class="field shift-field">
+            <span>开始</span>
+            <input id="inShiftPMIn" type="time">
+          </label>
+          <span class="shift-sep">—</span>
+          <label class="field shift-field">
+            <span>结束</span>
+            <input id="inShiftPMOut" type="time">
+          </label>
+        </div>
+        <p class="hint" id="shiftHint"></p>
+      </div>
+
+      <div class="card">
         <div class="card-title">数据</div>
         <div class="data-row">
           <button class="btn btn-sub" id="btnExport" type="button">导出备份</button>
@@ -276,6 +306,8 @@
         <input type="time" id="fOut">
       </label>
     </div>
+
+    <button class="btn btn-ghost btn-block" id="btnApplyShift" type="button">套用班次时间</button>
 
     <label class="field">
       <span>当天性质</span>

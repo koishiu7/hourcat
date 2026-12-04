@@ -221,17 +221,18 @@
       el('btnEditToday').textContent = '修改';
     }
 
-    var stdMin = s.stdHours * 60;
+    var stdMin = Pay.shiftDuration(s);
+    var stdLabel = Pay.durationText(stdMin);
     var scale = Math.max(stdMin, calc.minutes, 1);
     el('barNormal').style.width = (Math.min(calc.minutes, stdMin) / scale * 100) + '%';
     el('barOt').style.width = (Math.max(0, calc.minutes - stdMin) / scale * 100) + '%';
-    el('todayBarNote').textContent = Pay.durationText(calc.minutes) + ' / ' + s.stdHours + 'h00';
+    el('todayBarNote').textContent = Pay.durationText(calc.minutes) + ' / ' + stdLabel;
     el('todayBarRight').textContent = '今日 ' + Pay.money(calc.pay);
 
     el('statHours').textContent = Pay.durationText(calc.minutes);
     el('statHoursNote').textContent = calc.otMinutes > 0
       ? '加班 ' + Pay.durationText(calc.otMinutes) + ' · ×' + s.weekdayRate
-      : '目标 ' + s.stdHours + 'h';
+      : '班次 ' + stdLabel;
     el('statPay').textContent = Pay.money(calc.pay);
     el('statPayNote').textContent = calc.minutes > 0
       ? calc.typeLabel + ' ×' + (calc.type === 'workday' ? s.weekdayRate : calc.type === 'weekend' ? s.weekendRate : s.holidayRate)
@@ -576,11 +577,24 @@
     el('inHolidayRate').value = s.holidayRate;
     el('inBreak').value = s.breakMin;
 
+    el('inShiftAMIn').value = s.shiftAMIn;
+    el('inShiftAMOut').value = s.shiftAMOut;
+    el('inShiftPMIn').value = s.shiftPMIn;
+    el('inShiftPMOut').value = s.shiftPMOut;
+    renderShiftHint();
+
     el('otPresets').innerHTML = OT_PRESETS.map(function (p) {
       return '<button type="button" class="preset' + (p.v === s.otBase ? ' active' : '') + '" data-ot="' + p.v + '">' + p.label + '</button>';
     }).join('');
 
     el('rateHint').innerHTML = '时薪 <b>' + Pay.money(Pay.hourlyRate(s)) + '</b> ＝ ' + s.otBase + ' ÷ ' + s.monthDays + ' 天 ÷ ' + s.stdHours + ' h';
+  }
+
+  function renderShiftHint() {
+    var s = state.settings;
+    var dur = Pay.shiftDuration(s);
+    var brk = Pay.shiftBreakMinutes(s);
+    el('shiftHint').innerHTML = '标准班次 <b>' + Pay.durationText(dur) + '</b> · 中午休息 <b>' + brk + ' 分钟</b> · 超出即按加班计';
   }
 
   var SETTING_FIELDS = [
@@ -589,9 +603,17 @@
     ['inHolidayRate', 'holidayRate'], ['inBreak', 'breakMin']
   ];
 
+  var SHIFT_FIELDS = [
+    ['inShiftAMIn', 'shiftAMIn'], ['inShiftAMOut', 'shiftAMOut'],
+    ['inShiftPMIn', 'shiftPMIn'], ['inShiftPMOut', 'shiftPMOut']
+  ];
+
   function readSettingsForm() {
     var next = {};
     SETTING_FIELDS.forEach(function (pair) {
+      next[pair[1]] = el(pair[0]).value;
+    });
+    SHIFT_FIELDS.forEach(function (pair) {
       next[pair[1]] = el(pair[0]).value;
     });
     state.settings = Pay.normalizeSettings(next);
@@ -601,6 +623,7 @@
     document.querySelectorAll('#otPresets .preset').forEach(function (b) {
       b.classList.toggle('active', parseFloat(b.getAttribute('data-ot')) === state.settings.otBase);
     });
+    renderShiftHint();
     renderHome();
     renderRecords();
     renderStats();
@@ -829,6 +852,20 @@
     SETTING_FIELDS.forEach(function (pair) {
       el(pair[0]).addEventListener('change', readSettingsForm);
       el(pair[0]).addEventListener('input', readSettingsForm);
+    });
+
+    SHIFT_FIELDS.forEach(function (pair) {
+      el(pair[0]).addEventListener('change', readSettingsForm);
+    });
+
+    // 套用班次：一键填入标准班次的上下班时间 + 中午休息
+    el('btnApplyShift').addEventListener('click', function () {
+      var s = state.settings;
+      el('fIn').value = s.shiftAMIn;
+      el('fOut').value = s.shiftPMOut;
+      el('fBreak').value = Pay.shiftBreakMinutes(s);
+      updatePreview();
+      toast('已套用班次 ' + s.shiftAMIn + ' – ' + s.shiftPMOut);
     });
 
     el('otPresets').addEventListener('click', function (e) {

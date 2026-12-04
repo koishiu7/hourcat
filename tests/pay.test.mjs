@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 globalThis.Calendar = require('../assets/calendar.js');
 const Pay = require('../assets/pay.js');
 
-const S = { baseSalary: 5000, otBase: 2350, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60 };
+const S = { baseSalary: 5000, otBase: 2350, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60, shiftAMIn: '09:00', shiftAMOut: '12:00', shiftPMIn: '13:00', shiftPMOut: '18:00' };
 const RATE = 2350 / 21.75 / 8; // 13.505747126...
 
 const rec = (date, tin, tout, extra = {}) => Object.assign({ date, in: tin, out: tout, breakMin: 60, dayType: 'auto' }, extra);
@@ -144,4 +144,38 @@ test('调休补班日按正常工作日计', () => {
   assert.equal(c.type, 'workday');
   assert.equal(c.otMinutes, 0);
   assert.equal(c.pay, 0);
+});
+
+test('班次时长：默认 07:50-11:50 + 13:20-17:20 = 8h', () => {
+  const s = Pay.normalizeSettings({});
+  assert.equal(s.shiftAMIn, '07:50');
+  assert.equal(s.shiftPMIn, '13:20');
+  assert.equal(s.shiftPMOut, '17:20');
+  assert.equal(Pay.shiftDuration(s), 480);
+  // 中午休息 = 13:20 - 11:50 = 90 分钟
+  assert.equal(Pay.shiftBreakMinutes(s), 90);
+});
+
+test('班次内 8 小时整：不计加班', () => {
+  const s = Pay.normalizeSettings({});
+  // 07:50-17:20 共 9.5h，扣午休 90 分钟 = 480 分钟 = 8h，正好班次，无加班
+  const c = Pay.calcRecord(rec('2026-12-01', '07:50', '17:20', { breakMin: 90 }), s);
+  assert.equal(c.minutes, 480);
+  assert.equal(c.otMinutes, 0);
+  assert.equal(c.pay, 0);
+});
+
+test('超出班次算加班：18:20 下班加班 1 小时', () => {
+  const s = Pay.normalizeSettings({});
+  // 07:50-18:20 共 10.5h，扣午休 90 分钟 = 540 分钟，加班 60 分钟
+  const c = Pay.calcRecord(rec('2026-12-01', '07:50', '18:20', { breakMin: 90 }), s);
+  assert.equal(c.minutes, 540);
+  assert.equal(c.otMinutes, 60);
+  assert.equal(c.pay, 20.26); // 1h × 1.5 × 13.51
+});
+
+test('坏班次数据回落默认班次', () => {
+  const s = Pay.normalizeSettings({ shiftAMIn: 'xx', shiftPMOut: '' });
+  assert.equal(s.shiftAMIn, '07:50');
+  assert.equal(s.shiftPMOut, '17:20');
 });

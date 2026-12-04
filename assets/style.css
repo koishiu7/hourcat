@@ -20,6 +20,7 @@
   --sans: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
   --shadow: 4px 4px 0 var(--ink);
   --shadow-sm: 3px 3px 0 var(--ink);
+  --tabbar-h: 65px; /* 底部导航高度（含安全区时再叠加） */
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -64,7 +65,7 @@ h1, h2, h3, p { margin: 0; }
   position: relative;
   max-width: 460px;
   margin: 0 auto;
-  padding: 18px 16px 104px;
+  padding: 18px 16px calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px));
 }
 
 /* ---------- 顶栏 ---------- */
@@ -770,6 +771,31 @@ h1, h2, h3, p { margin: 0; }
   font-family: var(--mono);
 }
 .preset.active { background: var(--sea-l); box-shadow: 2px 2px 0 var(--ink); font-weight: 700; }
+
+/* ---------- 班次预设 ---------- */
+.shift-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.shift-tag {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: var(--ink);
+  padding-bottom: 11px;
+  min-width: 46px;
+}
+.shift-field { flex: 1; margin-bottom: 0; }
+.shift-sep {
+  flex: 0 0 auto;
+  padding-bottom: 11px;
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 13px;
+}
 .hint {
   font-size: 10.5px;
   color: var(--ink-soft);

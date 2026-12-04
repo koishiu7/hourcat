@@ -13,11 +13,16 @@
     baseSalary: 5000,   // 底薪（元/月）
     otBase: 2350,       // 加班基数（元/月）
     monthDays: 21.75,   // 月计薪天数
-    stdHours: 8,        // 日标准工时
+    stdHours: 8,        // 日标准工时（班次模式下的兜底值）
     weekdayRate: 1.5,   // 平日加班倍数
     weekendRate: 2,     // 周末加班倍数
     holidayRate: 3,     // 法定节假日倍数
-    breakMin: 60        // 默认休息时长（分钟）
+    breakMin: 60,       // 默认休息时长（分钟）
+    // 班次预设：标准班次（上午 + 下午），超出班次总时长即算加班
+    shiftAMIn: '07:50',
+    shiftAMOut: '11:50',
+    shiftPMIn: '13:20',
+    shiftPMOut: '17:20'
   };
 
   var DAY_TYPES = ['workday', 'weekend', 'holiday'];
@@ -43,7 +48,11 @@
       weekdayRate: num(src.weekdayRate, DEFAULTS.weekdayRate),
       weekendRate: num(src.weekendRate, DEFAULTS.weekendRate),
       holidayRate: num(src.holidayRate, DEFAULTS.holidayRate),
-      breakMin: num(src.breakMin, DEFAULTS.breakMin)
+      breakMin: num(src.breakMin, DEFAULTS.breakMin),
+      shiftAMIn: toMinutes(src.shiftAMIn) !== null ? src.shiftAMIn : DEFAULTS.shiftAMIn,
+      shiftAMOut: toMinutes(src.shiftAMOut) !== null ? src.shiftAMOut : DEFAULTS.shiftAMOut,
+      shiftPMIn: toMinutes(src.shiftPMIn) !== null ? src.shiftPMIn : DEFAULTS.shiftPMIn,
+      shiftPMOut: toMinutes(src.shiftPMOut) !== null ? src.shiftPMOut : DEFAULTS.shiftPMOut
     };
     if (!(s.monthDays > 0)) s.monthDays = DEFAULTS.monthDays;
     if (!(s.stdHours > 0)) s.stdHours = DEFAULTS.stdHours;
@@ -57,6 +66,38 @@
   function hourlyRate(settings) {
     var s = normalizeSettings(settings);
     return s.otBase / s.monthDays / s.stdHours;
+  }
+
+  /* 班次预设总时长（分钟）：上午段 + 下午段。
+     若班次时间非法（如未配置），回退到 stdHours * 60。 */
+  function shiftDuration(settings) {
+    var s = normalizeSettings(settings);
+    var amIn = toMinutes(s.shiftAMIn), amOut = toMinutes(s.shiftAMOut);
+    var pmIn = toMinutes(s.shiftPMIn), pmOut = toMinutes(s.shiftPMOut);
+    var am = 0, pm = 0;
+    if (amIn !== null && amOut !== null) {
+      var a = amOut - amIn;
+      if (a < 0) a += 1440;
+      am = Math.max(0, a);
+    }
+    if (pmIn !== null && pmOut !== null) {
+      var p = pmOut - pmIn;
+      if (p < 0) p += 1440;
+      pm = Math.max(0, p);
+    }
+    if (am > 0 || pm > 0) return am + pm;
+    return Math.round(s.stdHours * 60);
+  }
+
+  /* 班次预设的中午休息时长（分钟）= 下午班开始 - 上午班结束。
+     用于「套用班次」时自动填休息时长。 */
+  function shiftBreakMinutes(settings) {
+    var s = normalizeSettings(settings);
+    var amOut = toMinutes(s.shiftAMOut), pmIn = toMinutes(s.shiftPMIn);
+    if (amOut === null || pmIn === null) return s.breakMin;
+    var b = pmIn - amOut;
+    if (b < 0) b += 1440;
+    return Math.max(0, b);
   }
 
   /* "HH:MM" -> 分钟数，非法返回 null */
@@ -128,7 +169,7 @@
     var pay = 0;
 
     if (type === 'workday') {
-      var stdMin = Math.round(s.stdHours * 60);
+      var stdMin = shiftDuration(s);
       normalMin = Math.min(worked, stdMin);
       otMin = Math.max(0, worked - stdMin);
       pay = (otMin / 60) * s.weekdayRate * rate;
@@ -225,6 +266,8 @@
     DAY_TYPE_LABEL: DAY_TYPE_LABEL,
     normalizeSettings: normalizeSettings,
     hourlyRate: hourlyRate,
+    shiftDuration: shiftDuration,
+    shiftBreakMinutes: shiftBreakMinutes,
     toMinutes: toMinutes,
     durationText: durationText,
     dateKey: dateKey,
