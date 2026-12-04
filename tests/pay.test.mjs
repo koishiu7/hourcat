@@ -7,14 +7,14 @@ const require = createRequire(import.meta.url);
 globalThis.Calendar = require('../assets/calendar.js');
 const Pay = require('../assets/pay.js');
 
-const S = { baseSalary: 5000, otBase: 2350, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60, shiftAMIn: '09:00', shiftAMOut: '12:00', shiftPMIn: '13:00', shiftPMOut: '18:00' };
-const RATE = 2350 / 21.75 / 8; // 13.505747126...
+const S = { baseSalary: 5000, otBase: 2300, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60, otStartMin: 18 * 60, otUnitMin: 30, shiftAMIn: '09:00', shiftAMOut: '12:00', shiftPMIn: '13:00', shiftPMOut: '18:00' };
+const RATE = 2300 / 21.75 / 8; // 13.2183908...
 
 const rec = (date, tin, tout, extra = {}) => Object.assign({ date, in: tin, out: tout, breakMin: 60, dayType: 'auto' }, extra);
 
-test('时薪 = 2350 ÷ 21.75 ÷ 8', () => {
+test('时薪 = 2300 ÷ 21.75 ÷ 8', () => {
   assert.ok(Math.abs(Pay.hourlyRate(S) - RATE) < 1e-9);
-  assert.equal(Pay.hourlyRate(S).toFixed(2), '13.51');
+  assert.equal(Pay.hourlyRate(S).toFixed(2), '13.22');
 });
 
 test('底薪与倍数可被设置覆盖', () => {
@@ -30,7 +30,7 @@ test('坏数据回落到默认值', () => {
   assert.equal(s.monthDays, 21.75);
   assert.equal(s.stdHours, 8);
   assert.equal(s.breakMin, 60);
-  assert.equal(s.otBase, 2350);
+  assert.equal(s.otBase, 2300);
 });
 
 test('工作日满 8 小时：不计加班费', () => {
@@ -41,23 +41,43 @@ test('工作日满 8 小时：不计加班费', () => {
   assert.equal(c.pay, 0);
 });
 
-test('工作日 10.5 小时：2.5 小时 ×1.5', () => {
+test('工作日 18:00 后加班：18:00→20:30 = 2.5h ×1.5', () => {
   const c = Pay.calcRecord(rec('2026-12-01', '09:00', '20:30'), S);
   assert.equal(c.minutes, 630);
   assert.equal(c.otMinutes, 150);
-  assert.equal(c.pay, 50.65);
+  assert.equal(c.pay, 49.57);
+});
+
+test('加班不足 30 分钟不计：18:00→18:20 = 0 加班', () => {
+  // 09:00 上班，18:20 下班，加班 20 分钟不足 30 分钟单位，不计
+  const c = Pay.calcRecord(rec('2026-12-01', '09:00', '18:20'), S);
+  assert.equal(c.otMinutes, 0);
+  assert.equal(c.pay, 0);
+});
+
+test('加班按 30 分钟取整：18:00→18:50 = 50 分钟 → 30 分钟', () => {
+  // 50 分钟向下取整到 30 分钟
+  const c = Pay.calcRecord(rec('2026-12-01', '09:00', '18:50'), S);
+  assert.equal(c.otMinutes, 30);
+  assert.equal(c.pay, 9.91); // 0.5h × 1.5 × 13.22
+});
+
+test('18:30 才打卡：加班起点 18:30 → 21:00 = 2.5h', () => {
+  // 用户手动把加班起点设为 18:30，下班 21:00
+  const c = Pay.calcRecord(rec('2026-12-01', '07:50', '21:00', { breakMin: 90, otStartMin: 18 * 60 + 30 }), Pay.normalizeSettings({}));
+  assert.equal(c.otMinutes, 150);
 });
 
 test('周六 7 小时：全额 ×2', () => {
   const c = Pay.calcRecord(rec('2026-12-05', '10:00', '18:00'), S);
   assert.equal(c.type, 'weekend');
   assert.equal(c.hours, 7);
-  assert.equal(c.pay, 189.08);
+  assert.equal(c.pay, 185.06);
 });
 
 test('法定节假日 8 小时：×3', () => {
   const c = Pay.calcRecord(rec('2026-12-01', '09:00', '18:00', { dayType: 'holiday' }), S);
-  assert.equal(c.pay, 324.14);
+  assert.equal(c.pay, 317.24);
 });
 
 test('跨夜班 22:00 → 06:00 计 8 小时', () => {
@@ -90,8 +110,8 @@ test('月度汇总：底薪 + 各类加班费', () => {
   assert.equal(sum.totals.minutes, 1290);       // 21.5h
   assert.equal(sum.totals.workdayOtMinutes, 150);
   assert.equal(sum.totals.weekendMinutes, 660); // 7h + 4h
-  assert.equal(sum.totals.pay, 347.78);
-  assert.equal(sum.gross, 5347.78);
+  assert.equal(sum.totals.pay, 340.38);
+  assert.equal(sum.gross, 5340.38);
   assert.equal(sum.list[0].rec.date, '2026-12-06'); // 按日期倒序
 });
 
@@ -134,7 +154,7 @@ test('法定节假日自动识别为 ×3', () => {
   const c = Pay.calcRecord(rec('2026-10-01', '09:00', '17:00', { breakMin: 0 }), S);
   assert.equal(c.type, 'holiday');
   assert.equal(c.otMinutes, 480);
-  assert.equal(c.pay, 324.14);
+  assert.equal(c.pay, 317.24);
 });
 
 test('调休补班日按正常工作日计', () => {
@@ -165,13 +185,35 @@ test('班次内 8 小时整：不计加班', () => {
   assert.equal(c.pay, 0);
 });
 
-test('超出班次算加班：18:20 下班加班 1 小时', () => {
+test('加班起点 18:00：18:20 下班加班 20 分钟，不足 30 分钟不计', () => {
   const s = Pay.normalizeSettings({});
-  // 07:50-18:20 共 10.5h，扣午休 90 分钟 = 540 分钟，加班 60 分钟
+  // 07:50-18:20，扣午休 90 分钟 = 540 分钟；加班 = 18:20 - 18:00 = 20 分钟，不足 30 分钟，不计
   const c = Pay.calcRecord(rec('2026-12-01', '07:50', '18:20', { breakMin: 90 }), s);
   assert.equal(c.minutes, 540);
-  assert.equal(c.otMinutes, 60);
-  assert.equal(c.pay, 20.26); // 1h × 1.5 × 13.51
+  assert.equal(c.otMinutes, 0);
+  assert.equal(c.pay, 0);
+});
+
+test('加班起点 18:00：20:00 下班加班 2 小时', () => {
+  const s = Pay.normalizeSettings({});
+  // 07:50-20:00，扣午休 90 分钟 = 640 分钟；加班 = 20:00 - 18:00 = 120 分钟 = 2h
+  const c = Pay.calcRecord(rec('2026-12-01', '07:50', '20:00', { breakMin: 90 }), s);
+  assert.equal(c.otMinutes, 120);
+  assert.equal(c.pay, 39.66); // 2h × 1.5 × 13.22
+});
+
+test('请假扣款：工作日只上 6 小时，缺 2 小时按时数扣底薪', () => {
+  const s = Pay.normalizeSettings({});
+  // 07:50-15:20（含午休 90），实际 6.5h？用简洁数字：09:00-16:00 扣午休 60 = 6h
+  const rec6h = rec('2026-12-01', '09:00', '16:00', { breakMin: 60 });
+  const c = Pay.calcRecord(rec6h, s);
+  assert.equal(c.minutes, 360);       // 6h
+  assert.equal(c.normalMinutes, 360); // 不足 8h
+  const sum = Pay.summarize([rec6h], '2026-12', s);
+  assert.equal(sum.totals.leaveMinutes, 120);          // 缺 2h
+  // 请假扣款 = 2h × 5000 ÷ 21.75 ÷ 8
+  assert.equal(sum.totals.leaveDeduction, 57.47);
+  assert.equal(sum.gross, 5000 - 57.47);
 });
 
 test('坏班次数据回落默认班次', () => {

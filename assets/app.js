@@ -23,6 +23,39 @@
   var state = null;
   var editingId = null;
 
+  /* 英文哲学名言（柏拉图 / 亚里士多德 / 阿奎那 / 奎因 等） */
+  var QUOTES = [
+    { en: 'The unexamined life is not worth living.', by: 'Socrates' },
+    { en: 'Know thyself.', by: 'Socrates' },
+    { en: 'Time is the wisest counsellor of all.', by: 'Pericles' },
+    { en: 'Reality is created by the mind, we can change our reality by changing our mind.', by: 'Plato' },
+    { en: 'The beginning is the most important part of the work.', by: 'Plato' },
+    { en: 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', by: 'Aristotle' },
+    { en: 'Time is the measure of change.', by: 'Aristotle' },
+    { en: 'The whole is greater than the sum of its parts.', by: 'Aristotle' },
+    { en: 'To be is to be perceived.', by: 'Berkeley' },
+    { en: 'I think, therefore I am.', by: 'Descartes' },
+    { en: 'Man is born free, and everywhere he is in chains.', by: 'Rousseau' },
+    { en: 'Happiness is not an ideal of reason but of imagination.', by: 'Kant' },
+    { en: 'The limits of my language mean the limits of my world.', by: 'Wittgenstein' },
+    { en: 'Existence precedes essence.', by: 'Sartre' },
+    { en: 'That which is moved must be moved by another.', by: 'Aquinas' },
+    { en: 'To one who has faith, no explanation is necessary. To one without faith, no explanation is possible.', by: 'Aquinas' },
+    { en: 'No entity without identity.', by: 'Quine' },
+    { en: 'To be is to be the value of a variable.', by: 'Quine' }
+  ];
+
+  function setQuotes() {
+    var bq = el('brandQuote');
+    var fq = el('footQuote');
+    if (!bq && !fq) return;
+    var a = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    var b = QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    if (a.en === b.en) b = QUOTES[(QUOTES.indexOf(a) + 1) % QUOTES.length];
+    if (bq) { bq.textContent = a.en; bq.title = a.by; }
+    if (fq) { fq.textContent = b.en; fq.title = b.by; }
+  }
+
   /* ---------------- 存取 ---------------- */
   function uid() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -39,8 +72,10 @@
         in: typeof r.in === 'string' ? r.in : '',
         out: typeof r.out === 'string' ? r.out : '',
         breakMin: isFinite(parseInt(r.breakMin, 10)) ? Math.max(0, parseInt(r.breakMin, 10)) : undefined,
+        otStartMin: isFinite(parseInt(r.otStartMin, 10)) ? Math.max(0, parseInt(r.otStartMin, 10)) : undefined,
         dayType: ['workday', 'weekend', 'holiday'].indexOf(r.dayType) >= 0 ? r.dayType : 'auto',
-        note: typeof r.note === 'string' ? r.note.slice(0, 40) : ''
+        note: typeof r.note === 'string' ? r.note.slice(0, 40) : '',
+        auto: !!r.auto
       };
     });
   }
@@ -59,6 +94,11 @@
           state.settings = Pay.normalizeSettings(data.settings);
           state.records = sanitizeRecords(data.records);
           if (typeof data.month === 'string' && /^\d{4}-\d{2}$/.test(data.month)) state.month = data.month;
+          // 迁移：旧的错误加班基数 2350 → 2300（东莞最低工资标准）
+          if (state.settings.otBase === 2350) {
+            state.settings.otBase = Pay.DEFAULTS.otBase;
+            save();
+          }
         }
       }
     } catch (e) { /* 私密模式 / 数据损坏，按空数据启动 */ }
@@ -77,6 +117,18 @@
   /* ---------------- 小工具 ---------------- */
   function hhmm(date) {
     return Pay.pad2(date.getHours()) + ':' + Pay.pad2(date.getMinutes());
+  }
+
+  /* 分钟数 -> "HH:MM"（用于加班起点展示） */
+  function minToHM(min) {
+    var m = Math.max(0, Math.round(min % 1440));
+    return Pay.pad2(Math.floor(m / 60)) + ':' + Pay.pad2(m % 60);
+  }
+
+  /* "HH:MM" -> 分钟数（加班起点） */
+  function hmToMin(hm) {
+    var m = Pay.toMinutes(hm);
+    return m === null ? null : m;
   }
 
   function dateLabel(dateStr) {
@@ -193,19 +245,40 @@
 
     var pill = el('todayPill');
     pill.className = 'pill';
+    var restToday = isRestDay(today);
+    var dayType = Pay.inferDayType(today);
+    // 休息开关状态
+    el('btnRest').classList.toggle('on', restToday);
     if (!rec) {
-      pill.textContent = '未打卡';
-      setCat(el('catFloat'), 'girl-sleep');
-      el('clockSub').textContent = '海面还静着，等你开工';
-      el('btnPunch').textContent = '上班打卡';
-      el('btnPunch').className = 'btn btn-main';
-      el('btnPunch').disabled = false;
+      if (restToday) {
+        pill.textContent = '今天休息';
+        pill.classList.add('done');
+        setCat(el('catFloat'), 'girl-sleep');
+        el('clockSub').textContent = '休息日，不自动记上班';
+        el('btnPunch').textContent = '今天休息中';
+        el('btnPunch').className = 'btn btn-main done';
+        el('btnPunch').disabled = true;
+      } else if (dayType !== 'workday') {
+        pill.textContent = dayType === 'weekend' ? '周末' : '节假日';
+        setCat(el('catFloat'), 'girl-sleep');
+        el('clockSub').textContent = '今天不上班，好好休息';
+        el('btnPunch').textContent = '今天休息中';
+        el('btnPunch').className = 'btn btn-main done';
+        el('btnPunch').disabled = true;
+      } else {
+        pill.textContent = '未打卡';
+        setCat(el('catFloat'), 'girl-sleep');
+        el('clockSub').textContent = '到 ' + s.shiftAMIn + ' 自动记上班，等你就绪';
+        el('btnPunch').textContent = '下班打卡';
+        el('btnPunch').className = 'btn btn-main btn-pulse';
+        el('btnPunch').disabled = false;
+      }
       el('btnEditToday').textContent = '补记';
     } else if (running) {
       pill.textContent = '上班中';
       pill.classList.add('on');
       setCat(el('catFloat'), 'girl');
-      el('clockSub').textContent = rec.in + ' 上班 · 已 ' + Pay.durationText(calc.minutes);
+      el('clockSub').textContent = rec.in + ' 自动上班 · 已 ' + Pay.durationText(calc.minutes);
       el('btnPunch').textContent = '下班打卡';
       el('btnPunch').className = 'btn btn-main';
       el('btnPunch').disabled = false;
@@ -232,7 +305,7 @@
     el('statHours').textContent = Pay.durationText(calc.minutes);
     el('statHoursNote').textContent = calc.otMinutes > 0
       ? '加班 ' + Pay.durationText(calc.otMinutes) + ' · ×' + s.weekdayRate
-      : '班次 ' + stdLabel;
+      : '班次 ' + stdLabel + ' · ' + minToHM(s.otStartMin) + ' 起算加班';
     el('statPay').textContent = Pay.money(calc.pay);
     el('statPayNote').textContent = calc.minutes > 0
       ? calc.typeLabel + ' ×' + (calc.type === 'workday' ? s.weekdayRate : calc.type === 'weekend' ? s.weekendRate : s.holidayRate)
@@ -350,6 +423,7 @@
 
     el('payRows').innerHTML =
       '<div class="pay-row"><span>底薪（全月）</span><strong>' + Pay.money(s.baseSalary) + '</strong></div>' +
+      (t.leaveDeduction > 0 ? '<div class="pay-row leave"><span>请假扣款 ' + Pay.durationText(t.leaveMinutes) + '</span><strong>-' + Pay.money(t.leaveDeduction) + '</strong></div>' : '') +
       '<div class="pay-row"><span>平日加班 ' + Pay.durationText(t.workdayOtMinutes) + '</span><strong>' + Pay.money(t.workdayPay) + '</strong></div>' +
       '<div class="pay-row"><span>周末 ' + Pay.durationText(t.weekendMinutes) + '</span><strong>' + Pay.money(t.weekendPay) + '</strong></div>' +
       '<div class="pay-row"><span>节假日 ' + Pay.durationText(t.holidayMinutes) + '</span><strong>' + Pay.money(t.holidayPay) + '</strong></div>' +
@@ -405,7 +479,7 @@
     renderCalendar(state.month);
 
     el('statsHint').textContent = '按 ' + s.otBase + ' ÷ ' + s.monthDays + ' ÷ ' + s.stdHours + ' = ' +
-      Pay.money(sum.rate) + '/时 计加班；不含社保与个税。';
+      Pay.money(sum.rate) + '/时 计加班；加班 ' + minToHM(s.otStartMin) + ' 起、每满 ' + s.otUnitMin + ' 分钟计一次；不含社保与个税。';
   }
 
   /* ---------------- 月历 ---------------- */
@@ -433,6 +507,9 @@
       if (r.date.slice(0, 7) === ym) hasRec[r.date.slice(8, 10)] = true;
     });
 
+    // 休息日集合（用户标记的休息 + 周末）
+    var restSet = restDates();
+
     var cells = [];
     for (var i = 0; i < startDow; i++) cells.push('<div class="cal-cell blank"></div>');
 
@@ -444,10 +521,39 @@
       if (type === 'holiday') cls += ' holiday';
       if (dateStr === today) cls += ' today';
       if (hasRec[Pay.pad2(d)]) cls += ' has-rec';
+
+      // 农历
+      var lunar = window.Lunar ? Lunar.lunarText(year, month, d) : null;
+      var lunarLabel = lunar ? lunar.text : '';
+      var isFestival = lunar && lunar.festival;
+
+      // 右上角标记：节假日名称 / 休息 / 班
+      var cornerTag = '';
+      if (type === 'holiday') {
+        var holidayName = (window.Calendar && Calendar.nameOf(dateStr)) || '';
+        // 节假日名取前两个字（春节/国庆/清明/劳动/端午/元旦）
+        var shortName = holidayName ? holidayName.slice(0, 2) : '节';
+        cornerTag = '<span class="cal-corner holiday-tag">' + shortName + '</span>';
+      } else if (type === 'weekend') {
+        cornerTag = '<span class="cal-corner rest-tag">休</span>';
+      } else if (restSet.indexOf(dateStr) >= 0) {
+        cornerTag = '<span class="cal-corner rest-tag">休</span>';
+      } else {
+        // 调休补班日显示「班」
+        var isMakeup = window.Calendar && Calendar.workdays && Calendar.workdays[dateStr];
+        if (isMakeup) cornerTag = '<span class="cal-corner work-tag">班</span>';
+      }
+
+      var lunarHtml = lunarLabel
+        ? '<span class="cal-lunar' + (isFestival ? ' festival' : '') + '">' + lunarLabel + '</span>'
+        : '<span class="cal-lunar" style="visibility:hidden">·</span>';
+
       cells.push(
-        '<div class="' + cls + '" title="' + Pay.pad2(d) + '日 ' + Pay.DAY_TYPE_LABEL[type] + '">' +
+        '<div class="' + cls + '" title="' + Pay.pad2(d) + '日 ' + Pay.DAY_TYPE_LABEL[type] + (lunarLabel ? ' · ' + lunarLabel : '') + '">' +
+        cornerTag +
         '<span class="cal-num">' + d + '</span>' +
-        (hasRec[Pay.pad2(d)] ? '<span class="cal-mark"></span>' : '<span class="cal-mark" style="visibility:hidden"></span>') +
+        lunarHtml +
+        (hasRec[Pay.pad2(d)] ? '<span class="cal-mark"></span>' : '') +
         '</div>'
       );
     }
@@ -466,6 +572,38 @@
     night: '<svg viewBox="0 0 64 64"><path d="M40 12a20 20 0 1 0 12 36 24 24 0 0 1-12-36z" fill="#FFD166" stroke="#1B3A57" stroke-width="2.5"/></svg>'
   };
 
+  // 天气城市坐标表（顺序即点击切换顺序），默认「东莞大宁」
+  var WEATHER_CITIES = [
+    { name: '东莞大宁', lat: 22.816, lon: 113.789 },
+    { name: '东莞', lat: 23.0207, lon: 113.7518 },
+    { name: '广州', lat: 23.1291, lon: 113.2644 },
+    { name: '深圳', lat: 22.5431, lon: 114.0579 },
+    { name: '佛山', lat: 23.0218, lon: 113.1219 },
+    { name: '珠海', lat: 22.2707, lon: 113.5767 },
+    { name: '香港', lat: 22.3193, lon: 114.1694 },
+    { name: '北京', lat: 39.9042, lon: 116.4074 },
+    { name: '上海', lat: 31.2304, lon: 121.4737 },
+    { name: '杭州', lat: 30.2741, lon: 120.1551 },
+    { name: '成都', lat: 30.5728, lon: 104.0668 },
+    { name: '重庆', lat: 29.5630, lon: 106.5516 },
+    { name: '武汉', lat: 30.5928, lon: 114.3055 },
+    { name: '南京', lat: 32.0603, lon: 118.7969 },
+    { name: '苏州', lat: 31.2989, lon: 120.5853 },
+    { name: '西安', lat: 34.3416, lon: 108.9398 },
+    { name: '天津', lat: 39.3434, lon: 117.3616 },
+    { name: '长沙', lat: 28.2282, lon: 112.9388 },
+    { name: '郑州', lat: 34.7466, lon: 113.6254 },
+    { name: '青岛', lat: 36.0671, lon: 120.3826 },
+    { name: '厦门', lat: 24.4798, lon: 118.0894 }
+  ];
+
+  function cityCoords(name) {
+    for (var i = 0; i < WEATHER_CITIES.length; i++) {
+      if (WEATHER_CITIES[i].name === name) return WEATHER_CITIES[i];
+    }
+    return WEATHER_CITIES[0];
+  }
+
   function fetchWeather() {
     var box = el('weatherBox');
     if (!box) return;
@@ -474,22 +612,14 @@
       return;
     }
 
-    // 城市坐标表：常见城市，默认广州
-    var CITIES = {
-      '北京': [39.9042, 116.4074], '上海': [31.2304, 121.4737], '广州': [23.1291, 113.2644],
-      '深圳': [22.5431, 114.0579], '杭州': [30.2741, 120.1551], '成都': [30.5728, 104.0668],
-      '重庆': [29.5630, 106.5516], '武汉': [30.5928, 114.3055], '南京': [32.0603, 118.7969],
-      '苏州': [31.2989, 120.5853], '西安': [34.3416, 108.9398], '天津': [39.3434, 117.3616],
-      '长沙': [28.2282, 112.9388], '郑州': [34.7466, 113.6254], '青岛': [36.0671, 120.3826],
-      '东莞': [23.0207, 113.7518], '佛山': [23.0218, 113.1219], '厦门': [24.4798, 118.0894],
-      '珠海': [22.2707, 113.5767], '香港': [22.3193, 114.1694]
-    };
-
     var city = null;
     try { city = localStorage.getItem('hourcat.city'); } catch (e) {}
-    if (!city || !CITIES[city]) city = '广州';
+    if (!city) city = '东莞大宁';
+    var c = cityCoords(city);
+    if (c.name !== city) city = c.name; // 存的名字无效则回退默认
+    try { localStorage.setItem('hourcat.city', city); } catch (e) {}
 
-    var coords = CITIES[city];
+    var coords = [c.lat, c.lon];
     var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords[0] + '&longitude=' + coords[1] +
       '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto';
 
@@ -558,7 +688,7 @@
 
   /* ---------------- 设置 ---------------- */
   var OT_PRESETS = [
-    { v: 2350, label: '2350' },
+    { v: 2300, label: '2300 东莞' },
     { v: 2500, label: '广州 2500' },
     { v: 2520, label: '深圳 2520' },
     { v: 2080, label: '二类 2080' },
@@ -577,6 +707,9 @@
     el('inHolidayRate').value = s.holidayRate;
     el('inBreak').value = s.breakMin;
 
+    el('inOtStart').value = minToHM(s.otStartMin);
+    el('inOtUnit').value = s.otUnitMin;
+
     el('inShiftAMIn').value = s.shiftAMIn;
     el('inShiftAMOut').value = s.shiftAMOut;
     el('inShiftPMIn').value = s.shiftPMIn;
@@ -588,6 +721,9 @@
     }).join('');
 
     el('rateHint').innerHTML = '时薪 <b>' + Pay.money(Pay.hourlyRate(s)) + '</b> ＝ ' + s.otBase + ' ÷ ' + s.monthDays + ' 天 ÷ ' + s.stdHours + ' h';
+
+    // 加班规则说明
+    el('otHint').innerHTML = '工作日 <b>' + minToHM(s.otStartMin) + '</b> 起算加班，每满 <b>' + s.otUnitMin + '</b> 分钟计一次有效加班；不足一个单位不计。周末 ×' + s.weekendRate + '、节假日 ×' + s.holidayRate + '，同样按 ' + s.otUnitMin + ' 分钟取整。';
   }
 
   function renderShiftHint() {
@@ -600,7 +736,8 @@
   var SETTING_FIELDS = [
     ['inBase', 'baseSalary'], ['inOtBase', 'otBase'], ['inMonthDays', 'monthDays'],
     ['inStdHours', 'stdHours'], ['inWeekdayRate', 'weekdayRate'], ['inWeekendRate', 'weekendRate'],
-    ['inHolidayRate', 'holidayRate'], ['inBreak', 'breakMin']
+    ['inHolidayRate', 'holidayRate'], ['inBreak', 'breakMin'],
+    ['inOtStart', 'otStartMin'], ['inOtUnit', 'otUnitMin']
   ];
 
   var SHIFT_FIELDS = [
@@ -611,7 +748,12 @@
   function readSettingsForm() {
     var next = {};
     SETTING_FIELDS.forEach(function (pair) {
-      next[pair[1]] = el(pair[0]).value;
+      if (pair[1] === 'otStartMin') {
+        var m = hmToMin(el(pair[0]).value);
+        next[pair[1]] = m !== null ? m : state.settings.otStartMin;
+      } else {
+        next[pair[1]] = el(pair[0]).value;
+      }
     });
     SHIFT_FIELDS.forEach(function (pair) {
       next[pair[1]] = el(pair[0]).value;
@@ -639,6 +781,9 @@
     el('fIn').value = rec && rec.in ? rec.in : '09:00';
     el('fOut').value = rec && rec.out ? rec.out : '';
     el('fBreak').value = rec && typeof rec.breakMin === 'number' ? rec.breakMin : state.settings.breakMin;
+    // 加班起点：有记录则用记录的，否则用设置默认
+    var otStart = (rec && typeof rec.otStartMin === 'number') ? rec.otStartMin : state.settings.otStartMin;
+    el('fOtStart').value = minToHM(otStart);
     el('fType').value = rec && rec.dayType ? rec.dayType : 'auto';
     el('fNote').value = rec && rec.note ? rec.note : '';
     el('btnDelete').style.display = rec ? '' : 'none';
@@ -659,7 +804,8 @@
   function formRecord() {
     var date = el('fDate').value || Pay.dateKey();
     var type = el('fType').value;
-    return {
+    var otStartMin = hmToMin(el('fOtStart').value);
+    var rec = {
       id: editingId || uid(),
       date: date,
       in: el('fIn').value,
@@ -668,6 +814,8 @@
       dayType: type,
       note: el('fNote').value.slice(0, 40)
     };
+    if (otStartMin !== null) rec.otStartMin = otStartMin;
+    return rec;
   }
 
   function updatePreview() {
@@ -679,7 +827,11 @@
       box.textContent = rec.date + ' ' + rec.in + ' 起 · 进行中 · ' + c.typeLabel;
       return;
     }
-    box.innerHTML = Pay.durationText(c.minutes) + ' · 加班 ' + Pay.durationText(c.otMinutes) +
+    var otStartLabel = (rec.otStartMin != null) ? minToHM(rec.otStartMin) : '18:00';
+    var otPart = c.otMinutes > 0
+      ? ('加班 ' + Pay.durationText(c.otMinutes) + '（' + otStartLabel + '起 · 30分/次）')
+      : '无加班';
+    box.innerHTML = Pay.durationText(c.minutes) + ' · ' + otPart +
       ' · <b>' + Pay.money(c.pay) + '</b> · ' + c.typeLabel + ' ×' +
       (c.type === 'workday' ? state.settings.weekdayRate : c.type === 'weekend' ? state.settings.weekendRate : state.settings.holidayRate) +
       (c.overnight ? ' · 跨夜' : '');
@@ -688,41 +840,126 @@
   /* ---------------- 打卡 ---------------- */
   var lastPunch = 0;
 
+  /* 触觉反馈（支持震动的设备上轻震一下） */
+  function haptic(pattern) {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern);
+    } catch (e) { /* 忽略 */ }
+  }
+
+  /* 自动上班：当前时间已到班次上班时间且今天还没记录时，自动记为上班中。
+     周末/节假日、以及标记为休息的日期不自动记。 */
+  var REST_KEY = 'hourcat.rest';
+
+  function restDates() {
+    try {
+      var raw = localStorage.getItem(REST_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function isRestDay(dateStr) {
+    return restDates().indexOf(dateStr) >= 0;
+  }
+
+  function setRestDay(dateStr, on) {
+    var arr = restDates();
+    var idx = arr.indexOf(dateStr);
+    if (on && idx < 0) arr.push(dateStr);
+    if (!on && idx >= 0) arr.splice(idx, 1);
+    try { localStorage.setItem(REST_KEY, JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function autoStartWork() {
+    var today = Pay.dateKey();
+    if (findRecord(today)) return; // 今天已有记录（无论进行中还是已收工）
+    if (isRestDay(today)) return;  // 今天标记为休息
+    var dayType = Pay.inferDayType(today);
+    if (dayType !== 'workday') return; // 周末/节假日不自动记
+    var s = state.settings;
+    var now = new Date();
+    var nowMin = now.getHours() * 60 + now.getMinutes();
+    var shiftInMin = hmToMin(s.shiftAMIn);
+    if (shiftInMin === null) return;
+    // 只在当天到达上班时间后自动开启（不回溯过去几天）
+    if (nowMin < shiftInMin) return;
+    state.records.push({
+      id: uid(), date: today, in: s.shiftAMIn, out: '',
+      breakMin: s.breakMin, otStartMin: s.otStartMin, dayType: 'auto', note: '', auto: true
+    });
+    save();
+    renderHome(); renderRecords(); renderStats();
+  }
+
+  /* 下班打卡：点按钮后弹出确认弹窗，确认才收工 */
   function punch() {
     // 防手滑连点：400ms 内的重复点击忽略
     if (Date.now() - lastPunch < 400) return;
     lastPunch = Date.now();
+    haptic(18);
 
     var today = Pay.dateKey();
     var rec = findRecord(today);
-    var now = new Date();
-    var hm = hhmm(now);
 
+    // 没有记录（可能还没到上班时间）→ 提示或手动补记
     if (!rec) {
-      state.records.push({
-        id: uid(), date: today, in: hm, out: '',
-        breakMin: state.settings.breakMin, dayType: 'auto', note: ''
-      });
-      save();
-      renderHome(); renderRecords(); renderStats();
-      toast('上班打卡 ' + hm + ' · 今天也要好好吃饭');
+      toast('今天还没有上班记录，点「补记」手动填写');
       return;
     }
 
+    // 进行中 → 弹确认弹窗
     if (!rec.out) {
-      rec.out = hm;
-      if (typeof rec.breakMin !== 'number') rec.breakMin = state.settings.breakMin;
-      save();
-      var c = Pay.calcRecord(rec, state.settings);
-      renderHome(); renderRecords(); renderStats();
-      toast(c.minutes > 0
-        ? '下班啦 · ' + Pay.durationText(c.minutes) + ' · 加班费 ' + Pay.money(c.pay)
-        : '下班啦 · 工时不足 1 分钟，可以点「修改」调整');
+      openClockOutConfirm(rec);
       return;
     }
 
+    // 已收工 → 打开修改
     openSheet(rec);
     toast('今天已收工，改一下时间就好');
+  }
+
+  /* 下班确认弹层 */
+  function openClockOutConfirm(rec) {
+    var now = new Date();
+    var hm = hhmm(now);
+    // 预览：假设现在收工
+    var tmp = {};
+    for (var k in rec) if (Object.prototype.hasOwnProperty.call(rec, k)) tmp[k] = rec[k];
+    tmp.out = hm;
+    var c = Pay.calcRecord(tmp, state.settings);
+
+    el('coTime').textContent = hm;
+    el('coHours').textContent = Pay.durationText(c.minutes);
+    el('coOt').textContent = c.otMinutes > 0 ? '加班 ' + Pay.durationText(c.otMinutes) : '无加班';
+    el('coPay').textContent = Pay.money(c.pay);
+    el('coBackdrop').hidden = false;
+    document.body.classList.add('sheet-open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeClockOutConfirm() {
+    el('coBackdrop').hidden = true;
+    document.body.classList.remove('sheet-open');
+    document.body.style.overflow = '';
+  }
+
+  function confirmClockOut() {
+    var today = Pay.dateKey();
+    var rec = findRecord(today);
+    if (!rec || rec.out) { closeClockOutConfirm(); return; }
+    var now = new Date();
+    rec.out = hhmm(now);
+    if (typeof rec.breakMin !== 'number') rec.breakMin = state.settings.breakMin;
+    if (typeof rec.otStartMin !== 'number') rec.otStartMin = state.settings.otStartMin;
+    save();
+    closeClockOutConfirm();
+    var c = Pay.calcRecord(rec, state.settings);
+    renderHome(); renderRecords(); renderStats();
+    haptic(30);
+    toast(c.otMinutes > 0
+      ? '收工啦 · 加班 ' + Pay.durationText(c.otMinutes) + ' · 加班费 ' + Pay.money(c.pay)
+      : '收工啦 · ' + Pay.durationText(c.minutes));
   }
 
   /* ---------------- 导入导出 ---------------- */
@@ -781,6 +1018,24 @@
     });
     el('btnJumpStats').addEventListener('click', function () { go('stats'); });
     el('btnPunch').addEventListener('click', punch);
+    el('btnRest').addEventListener('click', function () {
+      var today = Pay.dateKey();
+      var on = !isRestDay(today);
+      setRestDay(today, on);
+      if (on) {
+        // 标记休息时，撤销今天自动生成的进行中记录（手动补记的不动）
+        var autoRec = findRecord(today);
+        if (autoRec && autoRec.auto && !autoRec.out) {
+          state.records = state.records.filter(function (r) { return r !== autoRec; });
+          save();
+        }
+        renderAll();
+        toast('今天标记为休息，不自动记上班');
+      } else {
+        renderHome();
+        toast('已取消休息，恢复自动上班');
+      }
+    });
     el('btnEditToday').addEventListener('click', function () {
       openSheet(findRecord(Pay.dateKey()));
     });
@@ -807,7 +1062,15 @@
       if (e.key === 'Escape' && !el('sheetBackdrop').hidden) closeSheet();
     });
 
-    ['fDate', 'fIn', 'fOut', 'fBreak', 'fType'].forEach(function (id) {
+    // 下班确认弹层
+    el('coClose').addEventListener('click', closeClockOutConfirm);
+    el('coCancel').addEventListener('click', closeClockOutConfirm);
+    el('coConfirm').addEventListener('click', confirmClockOut);
+    el('coBackdrop').addEventListener('click', function (e) {
+      if (e.target === el('coBackdrop')) closeClockOutConfirm();
+    });
+
+    ['fDate', 'fIn', 'fOut', 'fBreak', 'fOtStart', 'fType'].forEach(function (id) {
       el(id).addEventListener('input', updatePreview);
       el(id).addEventListener('change', updatePreview);
     });
@@ -887,11 +1150,13 @@
 
     // 天气卡：点击切换城市
     el('weatherBox').addEventListener('click', function () {
-      var CITIES = ['北京', '上海', '广州', '深圳', '杭州', '成都', '重庆', '武汉', '南京', '苏州', '西安', '天津', '长沙', '郑州', '青岛', '东莞', '佛山', '厦门', '珠海'];
       var cur = null;
       try { cur = localStorage.getItem('hourcat.city'); } catch (e) {}
-      var idx = CITIES.indexOf(cur);
-      var next = CITIES[(idx + 1) % CITIES.length];
+      var idx = -1;
+      for (var i = 0; i < WEATHER_CITIES.length; i++) {
+        if (WEATHER_CITIES[i].name === cur) { idx = i; break; }
+      }
+      var next = WEATHER_CITIES[(idx + 1) % WEATHER_CITIES.length].name;
       try { localStorage.setItem('hourcat.city', next); } catch (e) {}
       toast('天气切换到 ' + next);
       fetchWeather();
@@ -913,19 +1178,54 @@
     if (clock) {
       clock.textContent = Pay.pad2(now.getHours()) + ':' + Pay.pad2(now.getMinutes()) + ':' + Pay.pad2(now.getSeconds());
     }
-    var rec = findRecord(Pay.dateKey());
-    if (rec && rec.in && !rec.out) renderHome();
-    else {
+    // 自动上班：到点后每秒检测一次，未记录则自动开启
+    autoStartWork();
+
+    var today = Pay.dateKey();
+    var rec = findRecord(today);
+    if (rec && rec.in && !rec.out) {
+      // 上班中：只更新「已工作时长」等轻量字段，避免每秒整页重绘
+      updateLiveClock(rec);
+    } else {
       // 跨天时刷新一次首页
       var label = el('todayLabel');
-      if (label && label.textContent !== dateLabel(Pay.dateKey())) renderHome();
+      if (label && label.textContent !== dateLabel(today)) renderHome();
     }
+  }
+
+  /* 上班中：轻量更新已工作时长，不触发全量 renderHome */
+  function updateLiveClock(rec) {
+    var s = state.settings;
+    var calc = calcLive(rec, s);
+    var now = new Date();
+    var clockSub = el('clockSub');
+    if (clockSub) clockSub.textContent = rec.in + ' 自动上班 · 已 ' + Pay.durationText(calc.minutes);
+
+    var stdMin = Pay.shiftDuration(s);
+    var scale = Math.max(stdMin, calc.minutes, 1);
+    var barNormal = el('barNormal');
+    var barOt = el('barOt');
+    if (barNormal) barNormal.style.width = (Math.min(calc.minutes, stdMin) / scale * 100) + '%';
+    if (barOt) barOt.style.width = (Math.max(0, calc.minutes - stdMin) / scale * 100) + '%';
+    var note = el('todayBarNote');
+    if (note) note.textContent = Pay.durationText(calc.minutes) + ' / ' + Pay.durationText(stdMin);
+    var right = el('todayBarRight');
+    if (right) right.textContent = '今日 ' + Pay.money(calc.pay);
+    var sh = el('statHours');
+    if (sh) sh.textContent = Pay.durationText(calc.minutes);
+    var shn = el('statHoursNote');
+    if (shn) shn.textContent = calc.otMinutes > 0
+      ? '加班 ' + Pay.durationText(calc.otMinutes) + ' · ×' + s.weekdayRate
+      : '班次 ' + Pay.durationText(stdMin) + ' · ' + minToHM(s.otStartMin) + ' 起算加班';
+    var sp = el('statPay');
+    if (sp) sp.textContent = Pay.money(calc.pay);
   }
 
   function init() {
     load();
     paintIcons();
     setCat(el('brandMark'), 'girl-happy');
+    setQuotes();
     bind();
     renderAll();
     var hash = (location.hash || '').replace('#', '');

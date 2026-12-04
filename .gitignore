@@ -7,3 +7,6 @@ Thumbs.db
 # APK 打包产物与签名密钥（不提交公开仓库）
 release/
 *.keystore
+
+# WorkBuddy 工作记忆
+.workbuddy/

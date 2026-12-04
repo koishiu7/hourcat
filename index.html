@@ -20,7 +20,7 @@
     <div class="brand-mark" id="brandMark"></div>
     <div class="brand-txt">
       <h1>工时娘</h1>
-      <p>每一小时，都是一根冰棒</p>
+      <p id="brandQuote">Time is the wisest counsellor of all.</p>
     </div>
     <button class="top-btn" id="btnJumpStats" type="button" title="本月加班费">
       <span data-icon="popsicle"></span>
@@ -34,13 +34,16 @@
       <div class="card">
         <div class="row-between">
           <span class="eyebrow" id="todayLabel">—</span>
-          <span class="pill" id="todayPill">未打卡</span>
+          <div class="pill-wrap">
+            <button class="rest-toggle" id="btnRest" type="button" title="标记今天休息/上班">休息</button>
+            <span class="pill" id="todayPill">未打卡</span>
+          </div>
         </div>
 
         <div class="clock-wrap">
           <div>
             <div class="clock" id="clock">--:--:--</div>
-            <div class="clock-sub" id="clockSub">帽子里还空着，等你开工</div>
+            <div class="clock-sub" id="clockSub">Time waits for no one.</div>
           </div>
           <div class="mascot-float bob" id="catFloat"></div>
         </div>
@@ -80,9 +83,9 @@
       <div class="card">
         <div class="rate-line">
           <span>加班时薪</span>
-          <strong id="rateNow">¥13.51 / h</strong>
+          <strong id="rateNow">¥13.22 / h</strong>
         </div>
-        <p class="formula" id="rateFormula">2350 ÷ 21.75 ÷ 8</p>
+        <p class="formula" id="rateFormula">2300 ÷ 21.75 ÷ 8</p>
         <div class="tag-row">
           <span class="tag">平日 ×1.5</span>
           <span class="tag">周末 ×2</span>
@@ -92,7 +95,7 @@
 
       <div class="foot-note">
         <span class="fn-wave" aria-hidden="true"></span>
-        <p>风里雨里，记得按时吃饭</p>
+        <p id="footQuote">Know thyself.</p>
       </div>
     </section>
 
@@ -152,6 +155,7 @@
           <span><b class="dot-weekend"></b>周末</span>
           <span><b class="dot-holiday"></b>节假日</span>
           <span><b class="dot-has"></b>有记录</span>
+          <span><b class="dot-rest"></b>休息</span>
         </div>
       </div>
 
@@ -174,7 +178,7 @@
           <input id="inBase" type="number" inputmode="decimal" min="0" step="100">
         </label>
         <label class="field">
-          <span>加班基数（元 / 月）</span>
+          <span>加班基数（元 / 月 · 东莞最低工资）</span>
           <input id="inOtBase" type="number" inputmode="decimal" min="0" step="10">
         </label>
         <div class="presets" id="otPresets"></div>
@@ -213,6 +217,21 @@
         </div>
 
         <p class="hint" id="rateHint"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-title">加班规则</div>
+        <div class="field-2">
+          <label class="field">
+            <span>加班起点</span>
+            <input id="inOtStart" type="time">
+          </label>
+          <label class="field">
+            <span>计费单位（分钟）</span>
+            <input id="inOtUnit" type="number" inputmode="numeric" min="5" step="5">
+          </label>
+        </div>
+        <p class="hint" id="otHint"></p>
       </div>
 
       <div class="card">
@@ -259,9 +278,10 @@
       <div class="card about">
         <div class="card-title">关于</div>
         <p>
-          工时娘 v1.0 · 夏日海边打工记账。<br>
-          平日超出 8 小时的部分按 1.5 倍计，周末全天 2 倍，法定节假日 3 倍。<br>
-          底薪按整月计，不随缺勤扣减，结果仅作参考。
+          工时娘 v1.4 · 夏日海边打工记账。<br>
+          正常班次 8 小时按底薪 5000 算（2300 基本 + 2700 绩效），缺勤按时数精确扣。<br>
+          加班按东莞最低工资 2300 折算时薪；工作日 18:00 起、每满 30 分钟计一次 ×1.5。<br>
+          周末 ×2、节假日 ×3，结果仅作参考。
         </p>
         <p style="margin-top:8px">素材与规范：<a href="art/hero.html">美术板</a> · <a href="README.md">README</a></p>
       </div>
@@ -307,6 +327,11 @@
       </label>
     </div>
 
+    <label class="field">
+      <span>加班起点（工作日超出此时段才计加班）</span>
+      <input type="time" id="fOtStart">
+    </label>
+
     <button class="btn btn-ghost btn-block" id="btnApplyShift" type="button">套用班次时间</button>
 
     <label class="field">
@@ -335,9 +360,42 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<!-- ============ 下班确认弹层 ============ -->
+<div class="sheet-backdrop co-backdrop" id="coBackdrop" hidden>
+  <div class="co-dialog" role="dialog" aria-modal="true">
+    <div class="co-head">
+      <strong>确认收工？</strong>
+      <button class="x" type="button" id="coClose" aria-label="关闭"><span data-icon="x"></span></button>
+    </div>
+    <div class="co-body">
+      <div class="co-row">
+        <span>收工时间</span>
+        <strong id="coTime">--:--</strong>
+      </div>
+      <div class="co-row">
+        <span>今日工时</span>
+        <strong id="coHours">0h00</strong>
+      </div>
+      <div class="co-row">
+        <span>加班</span>
+        <strong id="coOt" class="co-ot">无加班</strong>
+      </div>
+      <div class="co-row">
+        <span>今日加班费</span>
+        <strong id="coPay">¥0.00</strong>
+      </div>
+    </div>
+    <div class="co-actions">
+      <button class="btn btn-sub" type="button" id="coCancel">再等等</button>
+      <button class="btn btn-main" type="button" id="coConfirm">确认收工</button>
+    </div>
+  </div>
+</div>
+
 <script src="art/sprites.js"></script>
 <script src="art/illustration.js"></script>
 <script src="assets/calendar.js"></script>
+<script src="assets/lunar.js"></script>
 <script src="assets/pay.js"></script>
 <script src="assets/app.js"></script>
 </body>

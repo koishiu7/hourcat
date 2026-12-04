@@ -1,23 +1,26 @@
 /* ============================================================
    工时喵 · 薪资计算核心（纯函数，无 DOM 依赖）
    规则：
-   - 时薪 = 加班基数 ÷ 月计薪天数 ÷ 日标准工时
-   - 平日：8 小时内算正常出勤（已含在底薪里），超出部分 ×1.5
-   - 周末：全部工时 ×2
-   - 节假日：全部工时 ×3
+   - 时薪 = 加班基数 ÷ 月计薪天数 ÷ 日标准工时（加班基数 = 东莞最低工资 2300）
+   - 正常班次 8 小时按底薪算（底薪 5000 = 2300 基本 + 2700 绩效；缺勤按时数精确扣）
+   - 平日加班：从「加班起点」起，每满 30 分钟计一次有效加班 ×1.5
+   - 周末：全部工时 ×2（同样按 30 分钟取整）
+   - 节假日：全部工时 ×3（一般不加）
    ============================================================ */
 (function (global) {
   'use strict';
 
   var DEFAULTS = {
-    baseSalary: 5000,   // 底薪（元/月）
-    otBase: 2350,       // 加班基数（元/月）
+    baseSalary: 5000,   // 底薪（元/月）= 2300 基本 + 2700 绩效
+    otBase: 2300,       // 加班基数（元/月，东莞最低工资标准）
     monthDays: 21.75,   // 月计薪天数
     stdHours: 8,        // 日标准工时（班次模式下的兜底值）
     weekdayRate: 1.5,   // 平日加班倍数
     weekendRate: 2,     // 周末加班倍数
     holidayRate: 3,     // 法定节假日倍数
     breakMin: 60,       // 默认休息时长（分钟）
+    otStartMin: 18 * 60, // 加班起点（分钟，默认 18:00）
+    otUnitMin: 30,      // 加班最小计费单位（分钟，不足一个单位不计）
     // 班次预设：标准班次（上午 + 下午），超出班次总时长即算加班
     shiftAMIn: '07:50',
     shiftAMOut: '11:50',
@@ -49,6 +52,8 @@
       weekendRate: num(src.weekendRate, DEFAULTS.weekendRate),
       holidayRate: num(src.holidayRate, DEFAULTS.holidayRate),
       breakMin: num(src.breakMin, DEFAULTS.breakMin),
+      otStartMin: num(src.otStartMin, DEFAULTS.otStartMin),
+      otUnitMin: num(src.otUnitMin, DEFAULTS.otUnitMin),
       shiftAMIn: toMinutes(src.shiftAMIn) !== null ? src.shiftAMIn : DEFAULTS.shiftAMIn,
       shiftAMOut: toMinutes(src.shiftAMOut) !== null ? src.shiftAMOut : DEFAULTS.shiftAMOut,
       shiftPMIn: toMinutes(src.shiftPMIn) !== null ? src.shiftPMIn : DEFAULTS.shiftPMIn,
@@ -57,12 +62,14 @@
     if (!(s.monthDays > 0)) s.monthDays = DEFAULTS.monthDays;
     if (!(s.stdHours > 0)) s.stdHours = DEFAULTS.stdHours;
     if (!(s.breakMin >= 0)) s.breakMin = 0;
+    if (!(s.otUnitMin > 0)) s.otUnitMin = DEFAULTS.otUnitMin;
+    if (s.otStartMin < 0) s.otStartMin = 0;
     if (s.baseSalary < 0) s.baseSalary = 0;
     if (s.otBase < 0) s.otBase = 0;
     return s;
   }
 
-  /* 小时工资：2350 / 21.75 / 8 = 13.5057... */
+  /* 小时工资：2300 / 21.75 / 8 = 13.2183... */
   function hourlyRate(settings) {
     var s = normalizeSettings(settings);
     return s.otBase / s.monthDays / s.stdHours;
@@ -145,6 +152,13 @@
     return (w === 0 || w === 6) ? 'weekend' : 'workday';
   }
 
+  /* 按最小计费单位向下取整（不足一个单位不计） */
+  function floorToUnit(minutes, unit) {
+    var u = num(unit, DEFAULTS.otUnitMin);
+    if (!(u > 0)) u = DEFAULTS.otUnitMin;
+    return Math.floor(Math.max(0, minutes) / u) * u;
+  }
+
   /* 单条记录 -> 工时 / 类型 / 加班费 */
   function calcRecord(rec, settings) {
     var s = normalizeSettings(settings);
@@ -167,18 +181,29 @@
     var normalMin = 0;
     var otMin = 0;
     var pay = 0;
+    var otStart = num(rec && rec.otStartMin, s.otStartMin);
 
     if (type === 'workday') {
       var stdMin = shiftDuration(s);
+      // 正常出勤：8 小时班次内（不足 8 小时部分记为请假，由 summarize 扣底薪）
       normalMin = Math.min(worked, stdMin);
-      otMin = Math.max(0, worked - stdMin);
+      // 加班：从「加班起点」起算，每满 otUnitMin 分钟计一次
+      // 加班起点取「设置的加班起点」与「实际下班时间」中的较晚者？不，规则是：
+      // 加班 = 下班时间 - 加班起点（18:00），且只算加班起点之后的部分
+      var otSpan = outM !== null ? (outM - otStart) : 0;
+      if (otSpan < 0 && overnight) otSpan += 1440;
+      // 跨夜加班：若下班早于加班起点（如次日凌晨），按跨天补偿
+      if (otSpan < 0) otSpan = 0;
+      otMin = floorToUnit(otSpan, s.otUnitMin);
       pay = (otMin / 60) * s.weekdayRate * rate;
     } else if (type === 'weekend') {
-      otMin = worked;
-      pay = (worked / 60) * s.weekendRate * rate;
+      // 周末：全部工时 ×2，同样按 30 分钟取整
+      otMin = floorToUnit(worked, s.otUnitMin);
+      pay = (otMin / 60) * s.weekendRate * rate;
     } else {
-      otMin = worked;
-      pay = (worked / 60) * s.holidayRate * rate;
+      // 节假日：全部工时 ×3，同样按 30 分钟取整
+      otMin = floorToUnit(worked, s.otUnitMin);
+      pay = (otMin / 60) * s.holidayRate * rate;
     }
 
     return {
@@ -205,10 +230,12 @@
       weekendMinutes: 0,
       holidayMinutes: 0,
       workdayMinutes: 0,
+      leaveMinutes: 0,   // 工作日缺勤分钟数（不足 8h 部分）
       pay: 0,
       workdayPay: 0,
       weekendPay: 0,
-      holidayPay: 0
+      holidayPay: 0,
+      leaveDeduction: 0  // 请假扣款
     };
   }
 
@@ -217,6 +244,7 @@
     var s = normalizeSettings(settings);
     var totals = emptyTotals();
     var list = [];
+    var stdMin = shiftDuration(s);
 
     (records || []).forEach(function (rec) {
       if (!rec || typeof rec.date !== 'string' || rec.date.slice(0, 7) !== month) return;
@@ -227,7 +255,17 @@
       totals.minutes += c.minutes;
       totals.otMinutes += c.otMinutes;
       totals.pay += c.pay;
-      if (c.type === 'workday') { totals.workdayMinutes += c.minutes; totals.workdayOtMinutes += c.otMinutes; totals.workdayPay += c.pay; }
+      if (c.type === 'workday') {
+        totals.workdayMinutes += c.minutes;
+        totals.workdayOtMinutes += c.otMinutes;
+        totals.workdayPay += c.pay;
+        // 请假：工作日不足标准班时的部分，按时数精确扣底薪
+        var leaveMin = Math.max(0, stdMin - c.normalMinutes);
+        if (leaveMin > 0) {
+          totals.leaveMinutes += leaveMin;
+          totals.leaveDeduction += (leaveMin / 60) * s.baseSalary / s.monthDays / s.stdHours;
+        }
+      }
       if (c.type === 'weekend') { totals.weekendMinutes += c.minutes; totals.weekendPay += c.pay; }
       if (c.type === 'holiday') { totals.holidayMinutes += c.minutes; totals.holidayPay += c.pay; }
     });
@@ -238,6 +276,7 @@
     totals.workdayPay = round2(totals.workdayPay);
     totals.weekendPay = round2(totals.weekendPay);
     totals.holidayPay = round2(totals.holidayPay);
+    totals.leaveDeduction = round2(totals.leaveDeduction);
     totals.otHours = totals.otMinutes / 60;
     totals.hours = totals.minutes / 60;
 
@@ -246,7 +285,7 @@
       settings: s,
       rate: hourlyRate(s),
       baseSalary: s.baseSalary,
-      gross: round2(s.baseSalary + totals.pay),
+      gross: round2(s.baseSalary + totals.pay - totals.leaveDeduction),
       totals: totals,
       list: list
     };
@@ -270,6 +309,7 @@
     shiftBreakMinutes: shiftBreakMinutes,
     toMinutes: toMinutes,
     durationText: durationText,
+    floorToUnit: floorToUnit,
     dateKey: dateKey,
     monthKey: monthKey,
     pad2: pad2,
