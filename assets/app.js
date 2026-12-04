@@ -401,8 +401,158 @@
     el('chart').innerHTML = cols.join('');
     el('chartAxis').innerHTML = axis.join('');
 
+    renderCalendar(state.month);
+
     el('statsHint').textContent = '按 ' + s.otBase + ' ÷ ' + s.monthDays + ' ÷ ' + s.stdHours + ' = ' +
       Pay.money(sum.rate) + '/时 计加班；不含社保与个税。';
+  }
+
+  /* ---------------- 月历 ---------------- */
+  function renderCalendar(ym) {
+    var grid = el('calGrid');
+    var week = el('calWeek');
+    if (!grid) return;
+
+    el('calTitle').textContent = monthLabel(ym) + ' 日历';
+
+    var weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    week.innerHTML = weekdays.map(function (w) { return '<span>' + w + '</span>'; }).join('');
+
+    var p = ym.split('-');
+    var year = parseInt(p[0], 10);
+    var month = parseInt(p[1], 10);
+    var first = new Date(year, month - 1, 1);
+    var startDow = first.getDay();
+    var nDays = daysInMonth(ym);
+    var today = Pay.dateKey();
+
+    // 当月有记录的日期集合
+    var hasRec = {};
+    state.records.forEach(function (r) {
+      if (r.date.slice(0, 7) === ym) hasRec[r.date.slice(8, 10)] = true;
+    });
+
+    var cells = [];
+    for (var i = 0; i < startDow; i++) cells.push('<div class="cal-cell blank"></div>');
+
+    for (var d = 1; d <= nDays; d++) {
+      var dateStr = ym + '-' + Pay.pad2(d);
+      var type = Pay.inferDayType(dateStr);
+      var cls = 'cal-cell';
+      if (type === 'weekend') cls += ' weekend';
+      if (type === 'holiday') cls += ' holiday';
+      if (dateStr === today) cls += ' today';
+      if (hasRec[Pay.pad2(d)]) cls += ' has-rec';
+      cells.push(
+        '<div class="' + cls + '" title="' + Pay.pad2(d) + '日 ' + Pay.DAY_TYPE_LABEL[type] + '">' +
+        '<span class="cal-num">' + d + '</span>' +
+        (hasRec[Pay.pad2(d)] ? '<span class="cal-mark"></span>' : '<span class="cal-mark" style="visibility:hidden"></span>') +
+        '</div>'
+      );
+    }
+
+    grid.innerHTML = cells.join('');
+  }
+
+  /* ---------------- 天气 ---------------- */
+  var WEATHER_ICONS = {
+    clear: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="14" fill="#FFD166" stroke="#1B3A57" stroke-width="2.5"/><g stroke="#1B3A57" stroke-width="2.5" stroke-linecap="round"><line x1="32" y1="6" x2="32" y2="13"/><line x1="32" y1="51" x2="32" y2="58"/><line x1="6" y1="32" x2="13" y2="32"/><line x1="51" y1="32" x2="58" y2="32"/><line x1="13.6" y1="13.6" x2="18.5" y2="18.5"/><line x1="45.5" y1="45.5" x2="50.4" y2="50.4"/><line x1="50.4" y1="13.6" x2="45.5" y2="18.5"/><line x1="18.5" y1="45.5" x2="13.6" y2="50.4"/></g></svg>',
+    clouds: '<svg viewBox="0 0 64 64"><path d="M18 46h30a10 10 0 0 0 2-19.8A14 14 0 0 0 23 20a13 13 0 0 0-12 9A10 10 0 0 0 18 46z" fill="#A8DFF3" stroke="#1B3A57" stroke-width="2.5"/></svg>',
+    rain: '<svg viewBox="0 0 64 64"><path d="M16 38h30a9 9 0 0 0 2-17.8A13 13 0 0 0 22 16a12 12 0 0 0-11 8A9 9 0 0 0 16 38z" fill="#A8DFF3" stroke="#1B3A57" stroke-width="2.5"/><g stroke="#2E90C8" stroke-width="2.5" stroke-linecap="round"><line x1="22" y1="44" x2="19" y2="52"/><line x1="32" y1="44" x2="29" y2="52"/><line x1="42" y1="44" x2="39" y2="52"/></g></svg>',
+    snow: '<svg viewBox="0 0 64 64"><path d="M16 36h30a9 9 0 0 0 2-17.8A13 13 0 0 0 22 14a12 12 0 0 0-11 8A9 9 0 0 0 16 36z" fill="#EAF6FC" stroke="#1B3A57" stroke-width="2.5"/><g fill="#1B3A57"><circle cx="24" cy="45" r="2"/><circle cx="33" cy="49" r="2"/><circle cx="42" cy="45" r="2"/></g></svg>',
+    thunder: '<svg viewBox="0 0 64 64"><path d="M16 34h30a9 9 0 0 0 2-17.8A13 13 0 0 0 22 12a12 12 0 0 0-11 8A9 9 0 0 0 16 34z" fill="#A8DFF3" stroke="#1B3A57" stroke-width="2.5"/><path d="M32 34l-7 10h6l-3 9 10-12h-6z" fill="#FFD166" stroke="#1B3A57" stroke-width="2"/></svg>',
+    fog: '<svg viewBox="0 0 64 64"><g stroke="#A8DFF3" stroke-width="4" stroke-linecap="round"><line x1="12" y1="26" x2="52" y2="26"/><line x1="12" y1="36" x2="52" y2="36"/><line x1="12" y1="46" x2="52" y2="46"/></g></svg>',
+    night: '<svg viewBox="0 0 64 64"><path d="M40 12a20 20 0 1 0 12 36 24 24 0 0 1-12-36z" fill="#FFD166" stroke="#1B3A57" stroke-width="2.5"/></svg>'
+  };
+
+  function fetchWeather() {
+    var box = el('weatherBox');
+    if (!box) return;
+    if (typeof fetch !== 'function' || location.protocol === 'file:') {
+      box.innerHTML = '<div class="weather-error">天气需要联网才能获取</div>';
+      return;
+    }
+
+    // 城市坐标表：常见城市，默认广州
+    var CITIES = {
+      '北京': [39.9042, 116.4074], '上海': [31.2304, 121.4737], '广州': [23.1291, 113.2644],
+      '深圳': [22.5431, 114.0579], '杭州': [30.2741, 120.1551], '成都': [30.5728, 104.0668],
+      '重庆': [29.5630, 106.5516], '武汉': [30.5928, 114.3055], '南京': [32.0603, 118.7969],
+      '苏州': [31.2989, 120.5853], '西安': [34.3416, 108.9398], '天津': [39.3434, 117.3616],
+      '长沙': [28.2282, 112.9388], '郑州': [34.7466, 113.6254], '青岛': [36.0671, 120.3826],
+      '东莞': [23.0207, 113.7518], '佛山': [23.0218, 113.1219], '厦门': [24.4798, 118.0894],
+      '珠海': [22.2707, 113.5767], '香港': [22.3193, 114.1694]
+    };
+
+    var city = null;
+    try { city = localStorage.getItem('hourcat.city'); } catch (e) {}
+    if (!city || !CITIES[city]) city = '广州';
+
+    var coords = CITIES[city];
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + coords[0] + '&longitude=' + coords[1] +
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto';
+
+    fetch(url, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (json) {
+      var cur = json.current;
+      if (!cur) throw new Error('no current');
+      renderWeatherFromMeteo(city, cur);
+    }).catch(function () {
+      box.innerHTML = '<div class="weather-error">天气暂时获取不到，联网后重试</div>';
+    });
+  }
+
+  function renderWeatherFromMeteo(city, cur) {
+    var box = el('weatherBox');
+    if (!box) return;
+    var code = cur.weather_code;
+    var desc = meteoNames[code] || '天气';
+    var temp = Math.round(cur.temperature_2m);
+    var feels = Math.round(cur.apparent_temperature);
+    var humid = cur.relative_humidity_2m;
+    var wind = cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m * 10) / 10 : null;
+
+    box.innerHTML =
+      '<div class="weather-icon">' + weatherIcon(code) + '</div>' +
+      '<div class="weather-main">' +
+      '<div class="weather-temp">' + temp + '°<small>C</small></div>' +
+      '<div class="weather-desc">' + escapeHTML(desc) + ' · ' + escapeHTML(city) + '</div>' +
+      '<div class="weather-meta">' +
+      '<span>体感 ' + feels + '°</span>' +
+      '<span>湿度 ' + humid + '%</span>' +
+      (wind != null ? '<span>风 ' + wind + 'km/h</span>' : '') +
+      '</div>' +
+      '</div>';
+  }
+
+  // WMO 天气码 -> 中文（open-meteo 使用 WMO 码）
+  var meteoNames = {
+    0: '晴', 1: '大致晴朗', 2: '多云', 3: '阴',
+    45: '雾', 48: '雾凇',
+    51: '小毛毛雨', 53: '毛毛雨', 55: '大毛毛雨',
+    56: '冻毛毛雨', 57: '冻毛毛雨',
+    61: '小雨', 63: '中雨', 65: '大雨',
+    66: '冻雨', 67: '冻雨',
+    71: '小雪', 73: '中雪', 75: '大雪',
+    77: '米雪',
+    80: '阵雨', 81: '阵雨', 82: '强阵雨',
+    85: '阵雪', 86: '阵雪',
+    95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '雷阵雨伴冰雹'
+  };
+
+  function weatherIcon(code) {
+    if (code === 0 || code === 1) return WEATHER_ICONS.clear;
+    if (code === 2 || code === 3) return WEATHER_ICONS.clouds;
+    if (code >= 45 && code <= 48) return WEATHER_ICONS.fog;
+    if (code >= 51 && code <= 57) return WEATHER_ICONS.rain;
+    if (code >= 61 && code <= 67) return WEATHER_ICONS.rain;
+    if (code >= 71 && code <= 77) return WEATHER_ICONS.snow;
+    if (code >= 80 && code <= 82) return WEATHER_ICONS.rain;
+    if (code >= 85 && code <= 86) return WEATHER_ICONS.snow;
+    if (code >= 95) return WEATHER_ICONS.thunder;
+    return WEATHER_ICONS.clouds;
   }
 
   /* ---------------- 设置 ---------------- */
@@ -698,6 +848,18 @@
       e.target.value = '';
     });
 
+    // 天气卡：点击切换城市
+    el('weatherBox').addEventListener('click', function () {
+      var CITIES = ['北京', '上海', '广州', '深圳', '杭州', '成都', '重庆', '武汉', '南京', '苏州', '西安', '天津', '长沙', '郑州', '青岛', '东莞', '佛山', '厦门', '珠海'];
+      var cur = null;
+      try { cur = localStorage.getItem('hourcat.city'); } catch (e) {}
+      var idx = CITIES.indexOf(cur);
+      var next = CITIES[(idx + 1) % CITIES.length];
+      try { localStorage.setItem('hourcat.city', next); } catch (e) {}
+      toast('天气切换到 ' + next);
+      fetchWeather();
+    });
+
     el('btnClear').addEventListener('click', function () {
       if (!state.records.length) { toast('本来就没有记录'); return; }
       if (!window.confirm('确定清空全部 ' + state.records.length + ' 条工时记录？此操作不可撤销。')) return;
@@ -736,6 +898,9 @@
       if (['home', 'records', 'stats', 'settings'].indexOf(h) >= 0) go(h);
     });
     setInterval(tick, 1000);
+
+    // 天气：进入统计页/首次加载时获取
+    fetchWeather();
 
     // 注册 Service Worker（仅 https / localhost）
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {

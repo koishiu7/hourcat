@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>工时娘 · 打工时长与加班费</title>
 <meta name="description" content="夏日海边主题的工时记录 App：上班下班一按，自动算平日 1.5 倍、周末 2 倍加班费。">
 <meta name="theme-color" content="#EFF9FD">
@@ -140,6 +140,25 @@
           <span><b style="background:var(--sea)"></b>正常</span>
           <span><b style="background:var(--coral)"></b>加班</span>
           <span><b style="background:var(--sky)"></b>周末</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title" id="calTitle">月历</div>
+        <div class="cal-week" id="calWeek"></div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-legend" id="calLegend">
+          <span><b class="dot-work"></b>工作日</span>
+          <span><b class="dot-weekend"></b>周末</span>
+          <span><b class="dot-holiday"></b>节假日</span>
+          <span><b class="dot-has"></b>有记录</span>
+        </div>
+      </div>
+
+      <div class="card weather-card">
+        <div class="card-title">天气 <span class="weather-tip">点按切换城市</span></div>
+        <div class="weather" id="weatherBox">
+          <div class="weather-loading">正在获取天气…</div>
         </div>
       </div>
 
