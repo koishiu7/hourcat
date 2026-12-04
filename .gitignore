@@ -10,3 +10,4 @@ release/
 
 # WorkBuddy 工作记忆
 .workbuddy/
+*.apk
