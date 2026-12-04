@@ -142,6 +142,10 @@ await click('.tab[data-go="records"]');
 await sleep(200);
 assert('列表有 1 条', (await ev(`document.querySelectorAll('#recList .rec').length`)) === 1);
 assert('行内显示时段', (await text('#recList .rec-time')) === '09:00 → 20:30', await text('#recList .rec-time'));
+assert('节假日触发卡已渲染', (await ev(`(() => {
+  const card = document.querySelector('#holidayCard');
+  return card && (card.querySelector('.holiday-row') !== null || card.querySelector('.holiday-empty') !== null);
+})()`)) === true);
 await shot('e2e-records');
 
 console.log('\n[5] 补记周末');

@@ -260,6 +260,8 @@
     el('monthLabel').textContent = monthLabel(ym);
     el('monthSub').textContent = '出勤 ' + list.filter(function (r) { return calcLive(r, s).minutes > 0; }).length + ' 天 · 合计 ' + Pay.durationText(totalMin);
 
+    renderHolidays(ym);
+
     var box = el('recList');
     if (!list.length) {
       box.innerHTML =
@@ -287,6 +289,53 @@
         '<div class="rec-dur">' + Pay.durationText(c.minutes) + '</div></div>' +
         '</button>';
     }).join('');
+  }
+
+  /* ---------------- 法定节假日 ---------------- */
+  function renderHolidays(ym) {
+    var list = el('holidayList');
+    var hint = el('holidayHint');
+    if (!list || !window.Calendar) return;
+
+    var items = [];
+    var today = Pay.dateKey();
+    Object.keys(Calendar.holidays).forEach(function (dateStr) {
+      if (dateStr.slice(0, 7) !== ym) return;
+      var name = Calendar.holidays[dateStr];
+      items.push({ date: dateStr, name: name, kind: 'holiday' });
+    });
+    Object.keys(Calendar.workdays).forEach(function (dateStr) {
+      if (dateStr.slice(0, 7) !== ym) return;
+      items.push({ date: dateStr, name: Calendar.workdays[dateStr], kind: 'workday' });
+    });
+    items.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+
+    if (!items.length) {
+      list.innerHTML = '<div class="holiday-empty">这个月没有法定节假日</div>';
+      hint.textContent = '法定节假日全天 ×' + state.settings.holidayRate + '，调休补班按正常工作日计。';
+      return;
+    }
+
+    var groups = {};
+    items.forEach(function (it) {
+      (groups[it.name] = groups[it.name] || []).push(it);
+    });
+
+    list.innerHTML = Object.keys(groups).map(function (name) {
+      var days = groups[name];
+      var kindCls = days[0].kind === 'holiday' ? 'holiday' : 'workday';
+      var label = days.map(function (d) {
+        var isToday = d.date === today ? ' is-today' : '';
+        return '<span class="holiday-day' + isToday + '">' + parseInt(d.date.slice(8), 10) + '</span>';
+      }).join('');
+      return '<div class="holiday-row ' + kindCls + '">' +
+        '<div class="holiday-name">' + escapeHTML(name) + '</div>' +
+        '<div class="holiday-days">' + label + '</div>' +
+        '<div class="holiday-rate">' + (days[0].kind === 'holiday' ? '×' + state.settings.holidayRate : '工作日') + '</div>' +
+        '</div>';
+    }).join('');
+
+    hint.textContent = '法定节假日全天 ×' + state.settings.holidayRate + '，调休补班按正常工作日计。';
   }
 
   /* ---------------- 统计 ---------------- */

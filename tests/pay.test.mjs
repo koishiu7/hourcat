@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+// 先加载日历数据，供 pay.js 的 inferDayType 使用
+globalThis.Calendar = require('../assets/calendar.js');
 const Pay = require('../assets/pay.js');
 
 const S = { baseSalary: 5000, otBase: 2350, monthDays: 21.75, stdHours: 8, weekdayRate: 1.5, weekendRate: 2, holidayRate: 3, breakMin: 60 };
@@ -121,4 +123,25 @@ test('日期推断：周六日算周末', () => {
   assert.equal(Pay.inferDayType('2026-12-03'), 'workday'); // 周四
   assert.equal(Pay.inferDayType('2026-12-05'), 'weekend'); // 周六
   assert.equal(Pay.inferDayType('2026-12-06'), 'weekend'); // 周日
+});
+
+test('法定节假日自动识别为 ×3', () => {
+  // 2026-10-01 国庆（周四），应判为节假日而非工作日
+  assert.equal(Pay.inferDayType('2026-10-01'), 'holiday');
+  // 春节 2026-02-17 是周二，应判为节假日
+  assert.equal(Pay.inferDayType('2026-02-17'), 'holiday');
+  // 节假日全天 8h ×3
+  const c = Pay.calcRecord(rec('2026-10-01', '09:00', '17:00', { breakMin: 0 }), S);
+  assert.equal(c.type, 'holiday');
+  assert.equal(c.otMinutes, 480);
+  assert.equal(c.pay, 324.14);
+});
+
+test('调休补班日按正常工作日计', () => {
+  // 2026-02-14 是春节调休补班（周六），应判为工作日，8 小时内不加倍
+  assert.equal(Pay.inferDayType('2026-02-14'), 'workday');
+  const c = Pay.calcRecord(rec('2026-02-14', '09:00', '17:00', { breakMin: 0 }), S);
+  assert.equal(c.type, 'workday');
+  assert.equal(c.otMinutes, 0);
+  assert.equal(c.pay, 0);
 });

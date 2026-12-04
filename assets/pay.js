@@ -96,6 +96,10 @@
   }
 
   function inferDayType(dateStr) {
+    // 优先用法定节假日表（节假日 ×3 / 调休补班按工作日），否则按星期几
+    if (global.Calendar && global.Calendar.typeOf) {
+      return global.Calendar.typeOf(dateStr);
+    }
     var w = weekdayIndex(dateStr);
     return (w === 0 || w === 6) ? 'weekend' : 'workday';
   }

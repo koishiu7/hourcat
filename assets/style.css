@@ -409,6 +409,54 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------- 记录列表 ---------- */
 .list-card { padding: 4px 14px; }
+
+/* 法定节假日触发卡 */
+.holiday-card { padding: 16px; }
+.holiday-list { display: flex; flex-direction: column; gap: 8px; }
+.holiday-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.holiday-row.holiday { border-left: 4px solid var(--coral); }
+.holiday-row.workday { border-left: 4px solid var(--sea); }
+.holiday-name {
+  flex: 0 0 auto;
+  min-width: 52px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.holiday-days { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.holiday-day {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--ink);
+  background: var(--card);
+}
+.holiday-row.holiday .holiday-day { background: var(--coral); color: #fff; text-shadow: 0 1px 0 rgba(40,48,76,.25); }
+.holiday-row.workday .holiday-day { background: var(--sea-l); }
+.holiday-day.is-today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.holiday-rate {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.holiday-row.holiday .holiday-rate { color: var(--coral); }
+.holiday-empty { font-size: 12px; color: var(--ink-soft); padding: 6px 2px; }
+.holiday-card .hint { margin-top: 10px; }
 .rec {
   display: flex;
   align-items: center;
