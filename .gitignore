@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 *.log
+
+# APK 打包产物与签名密钥（不提交公开仓库）
+release/
+*.keystore

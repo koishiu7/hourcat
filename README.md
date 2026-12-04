@@ -93,6 +93,14 @@ node tools/e2e.mjs
 仓库 Settings → Pages → Source 选 `Deploy from a branch` → 分支 `main`、目录 `/ (root)` → 保存。
 一两分钟后访问 `https://<用户名>.github.io/<仓库名>/`。
 
+## 打包安卓 APK
+
+用 Capacitor 把网页打进 WebView，离线可用、不需要域名或服务器：
+
+- 已打包好的安装包：`release/工时娘-v1.0-release.apk`（签名密钥 `release/hourcat.keystore`，密码 `hourcat123`）。
+- 重新打包：修改代码后运行 `tools/build-apk.bat`，产物会自动复制到 `release/`。
+- 依赖：Node、JDK 21、Android SDK（`C:\Users\Fujikon\AndroidSDK`，含 platform-35/36、build-tools 34/36）。
+
 ## 说明
 
 - 底薪按整月计，不随缺勤/请假扣减，也不含社保、个税、餐补等，结果只是参考值。
