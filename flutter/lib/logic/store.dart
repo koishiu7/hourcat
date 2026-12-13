@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'pay.dart';
+import 'weather.dart';
 
 class AppState {
   PaySettings settings;
@@ -22,6 +23,8 @@ class AppState {
 class Store {
   static const String _key = 'hourcat.v2';
   static const String _cityKey = 'hourcat.city';
+  static const String _cityObjKey = 'hourcat.cityObj';
+  static const String _weatherCacheKey = 'hourcat.weatherCache';
 
   /// 加载状态
   static Future<AppState> load() async {
@@ -34,14 +37,8 @@ class Store {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
       if (raw != null && raw.isNotEmpty) {
-        final data = jsonDecode(raw) as Map<String, dynamic>;
-        settings = PaySettings.fromJson(data['settings'] as Map<String, dynamic>?);
-        records = (data['records'] as List? ?? [])
-            .map((e) => WorkRecord.fromJson(e as Map<String, dynamic>))
-            .toList();
-        final m = data['month'] as String?;
-        if (m != null && RegExp(r'^\d{4}-\d{2}$').hasMatch(m)) month = m;
-        restDays = (data['restDays'] as List? ?? []).map((e) => e.toString()).toSet();
+        final parsed = parseBackupJson(raw);
+        if (parsed != null) return parsed;
       }
     } catch (_) {
       // 数据损坏时回退默认
@@ -53,6 +50,45 @@ class Store {
       month: month,
       restDays: restDays,
     );
+  }
+
+  /// 序列化为可导出的 JSON 备份字符串
+  static String encodeBackupJson(AppState state) {
+    final data = {
+      'version': '2.1',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'settings': state.settings.toJson(),
+      'records': state.records.map((r) => r.toJson()).toList(),
+      'month': state.month,
+      'restDays': state.restDays.toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(data);
+  }
+
+  /// 从 JSON 字符串解析备份（兼容 v2.0 与 v2.1）
+  static AppState? parseBackupJson(String raw) {
+    try {
+      final data = jsonDecode(raw);
+      if (data is! Map<String, dynamic>) return null;
+      final settings = PaySettings.fromJson(data['settings'] as Map<String, dynamic>?);
+      final records = (data['records'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(WorkRecord.fromJson)
+          .toList();
+      var month = Pay.monthKey(DateTime.now());
+      final m = data['month'] as String?;
+      if (m != null && RegExp(r'^\d{4}-\d{2}$').hasMatch(m)) month = m;
+      final restDays =
+          (data['restDays'] as List? ?? []).map((e) => e.toString()).toSet();
+      return AppState(
+        settings: settings,
+        records: records,
+        month: month,
+        restDays: restDays,
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 保存状态
@@ -67,14 +103,43 @@ class Store {
     await prefs.setString(_key, jsonEncode(data));
   }
 
-  /// 读取/写入城市
-  static Future<String> loadCity() async {
+  /// 读取/写入城市（兼容自定义经纬度城市）
+  static Future<CityInfo> loadCityInfo() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_cityKey) ?? '东莞大宁';
+    final rawObj = prefs.getString(_cityObjKey);
+    if (rawObj != null && rawObj.isNotEmpty) {
+      try {
+        final map = jsonDecode(rawObj) as Map<String, dynamic>;
+        return CityInfo.fromJson(map);
+      } catch (_) {}
+    }
+    final name = prefs.getString(_cityKey) ?? '东莞大宁';
+    return cityCoords(name);
   }
 
-  static Future<void> saveCity(String city) async {
+  static Future<void> saveCityInfo(CityInfo city) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_cityKey, city);
+    await prefs.setString(_cityKey, city.name);
+    await prefs.setString(_cityObjKey, jsonEncode(city.toJson()));
+  }
+
+  /// 缓存天气数据，断网时降级展示
+  static Future<Weather?> loadCachedWeather(String cityName) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_weatherCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final w = Weather.fromCacheJson(map);
+      if (w.city == cityName) return w;
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> saveCachedWeather(Weather weather) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_weatherCacheKey, jsonEncode(weather.toCacheJson()));
+    } catch (_) {}
   }
 }

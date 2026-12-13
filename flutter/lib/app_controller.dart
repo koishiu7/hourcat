@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:vibration/vibration.dart';
 import 'logic/pay.dart';
 import 'logic/store.dart';
@@ -19,9 +18,10 @@ class AppController extends ChangeNotifier {
   );
 
   bool _loaded = false;
-  String city = '东莞大宁';
+  CityInfo cityInfo = cities.first;
   Weather? weather;
   bool weatherLoading = false;
+  String? weatherError;
   Quote topQuote = const Quote('', '');
   Quote footQuote = const Quote('', '');
 
@@ -31,10 +31,12 @@ class AppController extends ChangeNotifier {
   bool get loaded => _loaded;
   PaySettings get settings => _state.settings;
   List<WorkRecord> get records => _state.records;
+  String get city => cityInfo.name;
 
   Future<void> init() async {
     _state = await Store.load();
-    city = await Store.loadCity();
+    cityInfo = await Store.loadCityInfo();
+    weather = await Store.loadCachedWeather(cityInfo.name);
     final r1 = randomQuote();
     topQuote = r1;
     footQuote = randomQuoteExcluding(r1);
@@ -49,17 +51,37 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 切换月份（支持 delta = -1 / +1）
+  void shiftMonth(int delta) {
+    final p = _state.month.split('-');
+    var year = int.parse(p[0]);
+    var mon = int.parse(p[1]) + delta;
+    if (mon < 1) {
+      mon = 12;
+      year--;
+    } else if (mon > 12) {
+      mon = 1;
+      year++;
+    }
+    setMonth('$year-${Pay.pad2(mon)}');
+  }
+
+  /// 回到当前月
+  void jumpToCurrentMonth() {
+    setMonth(Pay.monthKey(DateTime.now()));
+  }
+
   /// 今天是否休息
   bool isRestDay(String date) => _state.restDays.contains(date);
 
   void toggleRestDay(String date) {
     if (_state.restDays.contains(date)) {
       _state.restDays.remove(date);
-      // 取消休息后，若已过上班时间，自动重新上班
-      _autoStartCheck();
+      if (date == Pay.dateKey(DateTime.now())) {
+        _autoStartCheck();
+      }
     } else {
       _state.restDays.add(date);
-      // 标记休息：撤销当天自动生成的进行中记录
       _state.records.removeWhere(
           (r) => r.date == date && r.auto && r.outTime == null);
     }
@@ -67,14 +89,16 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 今天的记录
-  WorkRecord? todayRecord() {
-    final today = Pay.dateKey(DateTime.now());
+  /// 获取某天的记录
+  WorkRecord? recordForDate(String date) {
     for (final r in _state.records) {
-      if (r.date == today) return r;
+      if (r.date == date) return r;
     }
     return null;
   }
+
+  /// 今天的记录
+  WorkRecord? todayRecord() => recordForDate(Pay.dateKey(DateTime.now()));
 
   /// 自动上班：到点且当天无记录则自动记上班中
   void _autoStartCheck() {
@@ -94,7 +118,7 @@ class AppController extends ChangeNotifier {
       date: today,
       inTime: _state.settings.shiftAMIn,
       outTime: null,
-      breakMin: _state.settings.breakMin,
+      breakMin: Pay.shiftBreakMinutes(_state.settings),
       otStartMin: _state.settings.otStartMin,
       dayType: DayType.workday,
       auto: true,
@@ -103,11 +127,37 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 手动开始上班（支持周末/节假日加班或提前到岗）
+  Future<void> punchInNow() async {
+    final today = Pay.dateKey(DateTime.now());
+    if (todayRecord() != null) return;
+    if (_state.restDays.contains(today)) {
+      _state.restDays.remove(today);
+    }
+    final now = DateTime.now();
+    final hm = '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}';
+    final dayType = CalendarData.typeOf(today);
+    _state.records.add(WorkRecord(
+      id: '${now.millisecondsSinceEpoch}',
+      date: today,
+      inTime: hm,
+      outTime: null,
+      breakMin: Pay.shiftBreakMinutes(_state.settings),
+      otStartMin: _state.settings.otStartMin,
+      dayType: dayType,
+      auto: false,
+    ));
+    await save();
+    try {
+      await Vibration.vibrate(duration: 18);
+    } catch (_) {}
+    notifyListeners();
+  }
+
   /// 打卡（下班）
   Future<void> punchOut() async {
     WorkRecord? rec = todayRecord();
     if (rec == null) {
-      // 无记录则自动开始（兜底）
       _autoStartCheck();
       rec = todayRecord();
       if (rec == null) return;
@@ -115,7 +165,7 @@ class AppController extends ChangeNotifier {
     if (rec.outTime != null) return;
 
     final now = DateTime.now();
-    final hm = Pay.pad2(now.hour) + ':' + Pay.pad2(now.minute);
+    final hm = '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}';
     rec = WorkRecord(
       id: rec.id,
       date: rec.date,
@@ -129,7 +179,9 @@ class AppController extends ChangeNotifier {
     );
     _replaceRecord(rec);
     await save();
-    await Vibration.vibrate(duration: 20);
+    try {
+      await Vibration.vibrate(duration: 20);
+    } catch (_) {}
     notifyListeners();
   }
 
@@ -158,8 +210,15 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateDeduction(DeductionSettings d) {
+    _state.settings = _state.settings.copyWith(deduction: d);
+    save();
+    notifyListeners();
+  }
+
   void clearRecords() {
     _state.records.clear();
+    _state.restDays.clear();
     save();
     notifyListeners();
   }
@@ -170,25 +229,50 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 导出 JSON 备份文本
+  String exportBackup() => Store.encodeBackupJson(_state);
+
+  /// 导入 JSON 备份文本，返回是否成功
+  Future<bool> importBackup(String rawJson) async {
+    final parsed = Store.parseBackupJson(rawJson);
+    if (parsed == null) return false;
+    _state = parsed;
+    await save();
+    notifyListeners();
+    return true;
+  }
+
+  /// 刷新当前城市天气（失败时保留缓存数据并提示）
   Future<void> refreshWeather() async {
     weatherLoading = true;
+    weatherError = null;
     notifyListeners();
     try {
-      weather = await fetchWeather(city);
+      final fresh = await fetchWeatherByCity(cityInfo);
+      weather = fresh;
+      await Store.saveCachedWeather(fresh);
     } catch (_) {
-      weather = null;
+      weatherError = '天气拉取失败，请检查网络后重试';
+      weather ??= await Store.loadCachedWeather(cityInfo.name);
     }
     weatherLoading = false;
     notifyListeners();
   }
 
-  Future<void> switchCity() async {
-    final idx = cities.indexWhere((c) => c.name == city);
-    final next = cities[(idx + 1) % cities.length].name;
-    city = next;
-    await Store.saveCity(city);
+  /// 切换到指定城市（支持预设城市或搜索结果）
+  Future<void> selectCity(CityInfo target) async {
+    cityInfo = target;
+    await Store.saveCityInfo(target);
+    weather = await Store.loadCachedWeather(target.name);
     notifyListeners();
     await refreshWeather();
+  }
+
+  /// 兼容旧调用：顺序切换下一预设城市
+  Future<void> switchCity() async {
+    final idx = cities.indexWhere((c) => c.name == cityInfo.name);
+    final next = cities[(idx + 1) % cities.length];
+    await selectCity(next);
   }
 
   Future<void> save() => Store.save(_state);

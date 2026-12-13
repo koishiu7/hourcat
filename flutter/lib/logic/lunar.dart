@@ -1,5 +1,6 @@
 /// 工时娘 · 农历 / 节气计算（纯 Dart，无 UI 依赖）
 /// 基于经典查表算法，覆盖 1900–2100 年。
+/// v2.1 修复：21 世纪 24 节气常数偏移问题、腊月小月（29 天）除夕识别问题，并新增干支生肖全称。
 library;
 
 class LunarDate {
@@ -11,11 +12,22 @@ class LunarDate {
 }
 
 class LunarText {
-  final String text; // 显示文本（初一显示月份，其余显示初几/廿几）
-  final String festival; // 节日名（农历节日或节气）
+  final String text; // 农历日期文本（初一显示月份，其余显示初几/廿几）
+  final String festival; // 节日名（农历节日、节气或公历节日）
   final String term; // 节气名
   final LunarDate lunar;
-  const LunarText(this.text, this.festival, this.term, this.lunar);
+  final String fullDate; // 如 "丙午(马)年 冬月初四"
+
+  const LunarText(
+    this.text,
+    this.festival,
+    this.term,
+    this.lunar, {
+    this.fullDate = '',
+  });
+
+  /// 日历格优先展示标签：节日/节气 > 农历日
+  String get displayLabel => festival.isNotEmpty ? festival : text;
 }
 
 class Lunar {
@@ -43,6 +55,10 @@ class Lunar {
     0x0d520,
   ];
 
+  static const List<String> _gan = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  static const List<String> _zhi = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  static const List<String> _zodiac = ['鼠', '牛', '虎', '兔', '龙', '蛇', '马', '羊', '猴', '鸡', '狗', '猪'];
+
   static const List<String> _monthCn = [
     '', '正', '二', '三', '四', '五', '六', '七', '八', '九', '十', '冬', '腊'
   ];
@@ -58,19 +74,30 @@ class Lunar {
     '白露', '秋分', '寒露', '霜降', '立冬', '小雪', '大雪', '冬至'
   ];
 
-  static const List<List<double>> _termInfo = [
+  /// 20 世纪（1900–1999）寿星公式 C 值
+  static const List<List<double>> _termInfo20 = [
+    [1, 6.11], [1, 20.84], [2, 4.6295], [2, 19.4599],
+    [3, 6.3826], [3, 21.4155], [4, 5.59], [4, 20.888],
+    [5, 6.318], [5, 21.86], [6, 6.5], [6, 22.2],
+    [7, 7.928], [7, 23.65], [8, 8.35], [8, 23.95],
+    [9, 8.44], [9, 23.822], [10, 9.098], [10, 24.218],
+    [11, 8.218], [11, 23.08], [12, 7.9], [12, 22.6],
+  ];
+
+  /// 21 世纪（2000–2099）寿星公式 C 值
+  static const List<List<double>> _termInfo21 = [
     [1, 5.4055], [1, 20.12], [2, 3.87], [2, 18.73],
     [3, 5.63], [3, 20.646], [4, 4.81], [4, 20.1],
     [5, 5.52], [5, 21.04], [6, 5.678], [6, 21.37],
     [7, 7.108], [7, 22.83], [8, 7.5], [8, 23.13],
     [9, 7.646], [9, 23.042], [10, 8.318], [10, 23.438],
-    [11, 7.438], [11, 22.36], [12, 7.18], [12, 21.94]
+    [11, 7.438], [11, 22.36], [12, 7.18], [12, 21.94],
   ];
 
   static const Map<String, String> _lunarFestivals = {
     '1-1': '春节', '1-15': '元宵', '2-2': '龙抬头', '5-5': '端午',
     '7-7': '七夕', '7-15': '中元', '8-15': '中秋', '9-9': '重阳',
-    '12-8': '腊八', '12-23': '小年', '12-30': '除夕',
+    '12-8': '腊八', '12-23': '小年',
   };
 
   static const Map<String, String> _solarFestivals = {
@@ -99,6 +126,15 @@ class Lunar {
       if ((info & i) != 0) sum++;
     }
     return sum + _leapDays(year);
+  }
+
+  /// 农历年份干支与生肖，如 "丙午(马)年"
+  static String ganZhiYear(int lunarYear) {
+    final idx = (lunarYear - 4) % 60;
+    final g = _gan[idx % 10];
+    final z = _zhi[idx % 12];
+    final animal = _zodiac[idx % 12];
+    return '$g$z($animal)年';
   }
 
   /// 公历某日期距 1900-01-01 的天数
@@ -145,12 +181,16 @@ class Lunar {
 
   /// 某年 24 节气（返回 [month, day] 列表）
   static List<List<int>> solarTermsOfYear(int year) {
+    final is21st = year >= 2000;
+    final table = is21st ? _termInfo21 : _termInfo20;
+    final y = is21st ? (year - 2000) : (year - 1900);
     final terms = <List<int>>[];
-    for (var i = 0; i < _termInfo.length; i++) {
-      final month = _termInfo[i][0].toInt();
-      final c = _termInfo[i][1];
-      final day =
-          (c + 0.2422 * (year - 1900) - ((year - 1900) / 4).floor()).floor();
+    for (var i = 0; i < table.length; i++) {
+      final month = table[i][0].toInt();
+      final c = table[i][1];
+      // 1、2 月节气在闰日之前，按 (y - 1) 折算闰年数
+      final leapAdjust = (month <= 2) ? ((y - 1) / 4).floor() : (y / 4).floor();
+      final day = (y * 0.2422 + c).floor() - leapAdjust;
       terms.add([month, day]);
     }
     return terms;
@@ -168,22 +208,28 @@ class Lunar {
   /// 获取某天完整农历信息
   static LunarText lunarText(int year, int month, int day) {
     final l = solarToLunar(year, month, day);
-    String text;
-    if (l.day == 1) {
-      text = (l.isLeap ? '闰' : '') + _monthCn[l.month] + '月';
-    } else {
-      text = _dayCn[l.day];
-    }
+    final monthStr = (l.isLeap ? '闰' : '') + _monthCn[l.month] + '月';
+    final text = l.day == 1 ? monthStr : _dayCn[l.day];
+    final fullDate = '${ganZhiYear(l.year)} $monthStr${_dayCn[l.day]}';
+
     var festival = '';
-    final lk = '${l.month}-${l.day}';
-    if (_lunarFestivals.containsKey(lk)) festival = _lunarFestivals[lk]!;
+    if (!l.isLeap) {
+      // 动态识别除夕（兼容腊月大月 30 天与小月 29 天）
+      if (l.month == 12 && l.day == _monthDays(l.year, 12)) {
+        festival = '除夕';
+      } else {
+        final lk = '${l.month}-${l.day}';
+        if (_lunarFestivals.containsKey(lk)) festival = _lunarFestivals[lk]!;
+      }
+    }
     final term = solarTermOf(year, month, day);
-    if (term.isNotEmpty) festival = term;
-    // 公历节日
+    if (festival.isEmpty && term.isNotEmpty) {
+      festival = term;
+    }
     if (festival.isEmpty) {
       final sk = '$month-$day';
       if (_solarFestivals.containsKey(sk)) festival = _solarFestivals[sk]!;
     }
-    return LunarText(text, festival, term, l);
+    return LunarText(text, festival, term, l, fullDate: fullDate);
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hourcat/logic/pay.dart';
 import 'package:hourcat/logic/lunar.dart';
 import 'package:hourcat/logic/calendar.dart';
+import 'package:hourcat/logic/weather.dart';
 
 void main() {
   group('薪资计算', () {
@@ -18,7 +19,7 @@ void main() {
         );
 
     test('时薪 = 2300 ÷ 21.75 ÷ 8', () {
-      final s = const PaySettings();
+      const s = PaySettings();
       expect(Pay.hourlyRate(s), closeTo(13.2183908, 0.0001));
       expect(Pay.hourlyRate(s).toStringAsFixed(2), '13.22');
     });
@@ -48,7 +49,6 @@ void main() {
         s,
         dayTypeResolver: CalendarData.typeOf,
       );
-      // 09:00-21:00 扣 60 分钟 = 11h 工作；加班从 18:00 到 21:00 = 3h
       expect(c.otMinutes, 180);
       expect(c.pay, closeTo(3 * 1.5 * 13.2183908, 0.01));
     });
@@ -106,28 +106,26 @@ void main() {
         s,
         dayTypeResolver: CalendarData.typeOf,
       );
-      // 09:00-16:00 扣 60 分钟 = 6h，缺 2h
       expect(summary.totals.leaveMinutes, 120);
-      // 扣款 = 2h × 5000/21.75/8
       expect(summary.totals.leaveDeduction, closeTo(2 * 5000 / 21.75 / 8, 0.01));
     });
 
-    test('月度汇总金额', () {
+    test('月度汇总金额（税前与税后）', () {
       const s = PaySettings();
       final summary = Pay.summarize(
         [
-          rec('2026-12-01', '09:00', '20:30', breakMin: 60), // 工作日加班 2.5h
-          rec('2026-12-05', '10:00', '18:00', breakMin: 60, dayType: DayType.weekend), // 周末 7h
-          rec('2026-12-06', '12:00', '16:00', breakMin: 0, dayType: DayType.weekend), // 周末 4h
+          rec('2026-12-01', '09:00', '20:30', breakMin: 60),
+          rec('2026-12-05', '10:00', '18:00', breakMin: 60, dayType: DayType.weekend),
+          rec('2026-12-06', '12:00', '16:00', breakMin: 0, dayType: DayType.weekend),
         ],
         '2026-12',
         s,
         dayTypeResolver: CalendarData.typeOf,
       );
-      // 2.5h×1.5 + 7h×2 + 4h×2 = 3.75 + 14 + 8 = 25.75 小时费
       final expected = 2.5 * 1.5 * 13.2183908 + 7 * 2 * 13.2183908 + 4 * 2 * 13.2183908;
       expect(summary.totals.pay, closeTo(expected, 0.01));
       expect(summary.gross, closeTo(5000 + expected, 0.01));
+      expect(summary.netPay, lessThan(summary.gross));
     });
 
     test('金额格式化', () {
@@ -138,11 +136,77 @@ void main() {
     });
   });
 
-  group('农历计算', () {
+  group('东莞五险一金与个税扣除', () {
+    test('东莞 2026 默认下限模式（单建统筹 0.5% + 公积金 5%）', () {
+      const cfg = DeductionSettings();
+      final res = DeductionCalculator.calculate(6500, cfg);
+      // 养老 5521*8% = 441.68; 医疗 4775*0.5% = 23.88; 失业 2300*0.2% = 4.60
+      expect(res.pension, closeTo(441.68, 0.01));
+      expect(res.medical, closeTo(23.88, 0.01));
+      expect(res.unemployment, closeTo(4.60, 0.01));
+      expect(res.socialInsuranceTotal, closeTo(470.16, 0.01));
+      // 公积金 2300*5% = 115.00，双边 230.00
+      expect(res.housingFund, closeTo(115.00, 0.01));
+      expect(res.housingFundMonthlyCredit, closeTo(230.00, 0.01));
+      // 应纳税所得额 = 6500 - 470.16 - 115 - 5000 = 914.84 -> 3% = 27.45
+      expect(res.taxableIncome, closeTo(914.84, 0.01));
+      expect(res.taxRate, 0.03);
+      expect(res.incomeTax, closeTo(27.45, 0.01));
+      expect(res.netPay, closeTo(6500 - 470.16 - 115.00 - 27.45, 0.01));
+    });
+
+    test('按当月应发裁剪模式 + 统账结合 2% + 专项附加扣除', () {
+      const cfg = DeductionSettings(
+        baseMode: ContributionBaseMode.actualSalary,
+        medicalPlan: DongguanMedicalPlan.combinedAccount,
+        housingFundRate: 0.08,
+        specialAdditionalDeduction: 1500, // 租房扣除
+        monthlyAllowance: 500,
+      );
+      final res = DeductionCalculator.calculate(9500, cfg); // 税前合计 10000
+      expect(res.grossTotal, 10000);
+      expect(res.pensionBase, 10000);
+      expect(res.pension, 800);
+      expect(res.medicalBase, 10000);
+      expect(res.medical, 200);
+      expect(res.unemploymentBase, 10000);
+      expect(res.unemployment, 20);
+      expect(res.housingFundBase, 10000);
+      expect(res.housingFund, 800);
+      // 应税 = 10000 - 1020 - 800 - 5000 - 1500 = 1680 -> 3% = 50.40
+      expect(res.taxableIncome, 1680);
+      expect(res.incomeTax, closeTo(50.40, 0.01));
+    });
+
+    test('高薪进入 10% 税率档（速算扣除 210）', () {
+      final (tax, rate, quick) = DeductionCalculator.calcMonthlyIncomeTax(5000);
+      expect(rate, 0.10);
+      expect(quick, 210);
+      expect(tax, 290); // 5000 * 0.10 - 210
+    });
+
+    test('关闭税后估算时仅扣其他固定扣款', () {
+      const cfg = DeductionSettings(enabled: false, otherDeduction: 120);
+      final res = DeductionCalculator.calculate(5500, cfg);
+      expect(res.socialInsuranceTotal, 0);
+      expect(res.housingFund, 0);
+      expect(res.incomeTax, 0);
+      expect(res.netPay, 5380);
+    });
+  });
+
+  group('农历与 21 世纪节气计算', () {
     test('2026-02-17 是春节（正月初一）', () {
       final t = Lunar.lunarText(2026, 2, 17);
       expect(t.text, '正月');
       expect(t.festival, '春节');
+      expect(t.displayLabel, '春节');
+    });
+
+    test('2026-02-16 腊月小月廿九正确识别为除夕', () {
+      final t = Lunar.lunarText(2026, 2, 16);
+      expect(t.festival, '除夕');
+      expect(t.displayLabel, '除夕');
     });
 
     test('2024-02-10 是春节（正月初一）', () {
@@ -156,26 +220,70 @@ void main() {
       expect(t.text, '初二');
     });
 
-    test('节气计算月份正确', () {
-      final terms = Lunar.solarTermsOfYear(2026);
-      // 小寒（index 0）应在 1 月
-      expect(terms[0][0], 1);
-      // 立春（index 2）应在 2 月
-      expect(terms[2][0], 2);
+    test('2026 年 21 世纪节气日期精确校对', () {
+      expect(Lunar.solarTermOf(2026, 1, 5), '小寒');
+      expect(Lunar.solarTermOf(2026, 2, 4), '立春');
+      expect(Lunar.solarTermOf(2026, 4, 5), '清明');
+      expect(Lunar.solarTermOf(2026, 12, 22), '冬至');
     });
   });
 
-  group('节假日判断', () {
-    test('2026-02-17 是节假日', () {
-      expect(CalendarData.typeOf('2026-02-17'), DayType.holiday);
+  group('2026 国务院节假日与调休判断', () {
+    test('元旦补班 2026-01-04 为工作日', () {
+      expect(CalendarData.isWorkday('2026-01-04'), isTrue);
+      expect(CalendarData.typeOf('2026-01-04'), DayType.workday);
     });
 
-    test('2026-02-14 是调休补班日', () {
+    test('春节放假 9 天含 2026-02-23，且 2026-02-14 为调休补班', () {
+      expect(CalendarData.typeOf('2026-02-17'), DayType.holiday);
+      expect(CalendarData.typeOf('2026-02-23'), DayType.holiday);
+      expect(CalendarData.isStatutoryTriplePay('2026-02-17'), isTrue);
       expect(CalendarData.typeOf('2026-02-14'), DayType.workday);
+    });
+
+    test('清明节 2026-04-04~06 与中秋节 2026-09-25~27 完整覆盖', () {
+      expect(CalendarData.typeOf('2026-04-04'), DayType.holiday);
+      expect(CalendarData.typeOf('2026-04-06'), DayType.holiday);
+      expect(CalendarData.typeOf('2026-09-25'), DayType.holiday);
+      expect(CalendarData.nameOf('2026-09-25'), '中秋节');
+    });
+
+    test('2026-04-25 不补班，属于普通周末', () {
+      expect(CalendarData.isWorkday('2026-04-25'), isFalse);
+      expect(CalendarData.typeOf('2026-04-25'), DayType.weekend);
     });
 
     test('普通周六是周末', () {
       expect(CalendarData.typeOf('2026-12-05'), DayType.weekend);
+    });
+  });
+
+  group('天气解析与通勤提示', () {
+    test('解析 Open-Meteo 实况与 5 日预报 JSON', () {
+      final w = Weather.fromOpenMeteoJson({
+        'current': {
+          'temperature_2m': 24.6,
+          'apparent_temperature': 25.1,
+          'relative_humidity_2m': 78,
+          'wind_speed_10m': 11.4,
+          'weather_code': 61,
+          'is_day': 1,
+        },
+        'daily': {
+          'time': ['2026-12-13', '2026-12-14'],
+          'temperature_2m_max': [26.2, 23.0],
+          'temperature_2m_min': [18.4, 15.2],
+          'weather_code': [61, 2],
+          'precipitation_probability_max': [80, 15],
+        },
+      }, '东莞大宁');
+
+      expect(w.city, '东莞大宁');
+      expect(w.desc, '小雨');
+      expect(w.daily.length, 2);
+      expect(w.todayMax, 26.2);
+      expect(w.todayPrecipProb, 80);
+      expect(w.commuteTip, contains('带伞'));
     });
   });
 }

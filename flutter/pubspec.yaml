@@ -2,7 +2,7 @@ name: hourcat
 description: "工时娘 · 夏日海边主题的打工记账 App"
 publish_to: 'none'
 
-version: 2.0.0+1
+version: 2.1.0+2
 
 environment:
   sdk: ^3.14.0

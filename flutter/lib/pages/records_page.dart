@@ -3,338 +3,76 @@ import '../theme.dart';
 import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
+import '../logic/lunar.dart';
+import '../widgets/seaside_widgets.dart';
 
-class RecordsPage extends StatefulWidget {
+class RecordsPage extends StatelessWidget {
   final AppController controller;
   const RecordsPage({super.key, required this.controller});
 
   @override
-  State<RecordsPage> createState() => _RecordsPageState();
-}
-
-class _RecordsPageState extends State<RecordsPage> {
-  @override
   Widget build(BuildContext context) {
-    final c = widget.controller;
+    final c = controller;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
+    final summary = Pay.summarize(
+      c.records,
+      month,
+      c.settings,
+      dayTypeResolver: CalendarData.typeOf,
+    );
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('记录'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => _showEditSheet(c, null),
-            tooltip: '补记',
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildMonthNav(c, month),
-            Expanded(
-              child: monthRecords.isEmpty
-                  ? _buildEmpty()
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: monthRecords.length,
-                      separatorBuilder: (_, __) =>
-                          const Divider(height: 1, color: AppColors.line),
-                      itemBuilder: (context, i) {
-                        final rec = monthRecords[i];
-                        return _buildRecordTile(c, rec);
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMonthNav(AppController c, String month) {
-    final p = month.split('-');
-    final year = int.parse(p[0]);
-    final mon = int.parse(p[1]);
-    final label = '$year年$mon月';
-
-    void shift(int delta) {
-      var y = year;
-      var m = mon + delta;
-      if (m < 1) {
-        m = 12;
-        y--;
-      } else if (m > 12) {
-        m = 1;
-        y++;
-      }
-      c.setMonth('$y-${Pay.pad2(m)}');
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            icon: const Icon(Icons.chevron_left),
-            onPressed: () => shift(-1),
-          ),
-          Text(label,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          IconButton(
-            icon: const Icon(Icons.chevron_right),
-            onPressed: () => shift(1),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmpty() {
-    return const Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.wb_sunny_outlined, size: 48, color: AppColors.seaLight),
-          SizedBox(height: 12),
-          Text('这个月还没有记录', style: TextStyle(color: AppColors.inkSoft)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRecordTile(AppController c, WorkRecord rec) {
-    final calc = Pay.calcRecord(rec, c.settings,
-        dayTypeResolver: CalendarData.typeOf);
-    final d = DateTime.parse(rec.date);
-    final weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-
-    Color typeColor;
-    switch (calc.type) {
-      case DayType.weekend:
-        typeColor = AppColors.sea;
-        break;
-      case DayType.holiday:
-        typeColor = AppColors.coral;
-        break;
-      default:
-        typeColor = AppColors.inkSoft;
-    }
-
-    return InkWell(
-      onTap: () => _showEditSheet(c, rec),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          children: [
-            // 日期
-            Column(
-              children: [
-                Text('${d.day}',
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w700)),
-                Text('周${weekdays[d.weekday - 1]}',
-                    style: const TextStyle(
-                        fontSize: 10, color: AppColors.inkSoft)),
-              ],
-            ),
-            const SizedBox(width: 16),
-            // 时间与类型
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    rec.outTime != null
-                        ? '${rec.inTime} - ${rec.outTime}'
-                        : '${rec.inTime} 上班中',
-                    style: const TextStyle(
-                        fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: typeColor.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(calc.typeLabel,
-                            style: TextStyle(
-                                fontSize: 10, color: typeColor)),
-                      ),
-                      if (rec.auto) ...[
-                        const SizedBox(width: 6),
-                        const Text('自动',
-                            style: TextStyle(
-                                fontSize: 10, color: AppColors.inkSoft)),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            // 加班费
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  calc.otMinutes > 0 ? Pay.money(calc.pay) : '—',
-                  style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.coral),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${Pay.durationText(calc.minutes)}',
-                  style: const TextStyle(
-                      fontSize: 11, color: AppColors.inkSoft),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 补记 / 编辑弹层
-  void _showEditSheet(AppController c, WorkRecord? rec) {
-    final dateCtrl = TextEditingController(text: rec?.date ?? Pay.dateKey(DateTime.now()));
-    final inCtrl = TextEditingController(text: rec?.inTime ?? '09:00');
-    final outCtrl = TextEditingController(text: rec?.outTime ?? '');
-    final breakCtrl = TextEditingController(
-        text: '${rec?.breakMin ?? c.settings.breakMin}');
-    final otStartCtrl = TextEditingController(
-        text: _minToHM(rec?.otStartMin ?? c.settings.otStartMin));
-    final noteCtrl = TextEditingController(text: rec?.note ?? '');
-    var dayType = rec?.dayType ?? DayType.workday;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: SingleChildScrollView(
+      backgroundColor: Colors.transparent,
+      body: SeasideBackground(
+        child: SafeArea(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(rec == null ? '补记' : '修改记录',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.w700)),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(ctx),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              _field('日期', dateCtrl, hint: 'YYYY-MM-DD'),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: _field('上班', inCtrl)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _field('下班（留空=进行中）', outCtrl)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(child: _field('休息（分钟）', breakCtrl)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _field('加班起点', otStartCtrl)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _field('备注', noteCtrl),
-              const SizedBox(height: 16),
-              // 套用班次
-              OutlinedButton.icon(
-                onPressed: () {
-                  inCtrl.text = c.settings.shiftAMIn;
-                  outCtrl.text = c.settings.shiftPMOut;
-                  breakCtrl.text = '${Pay.shiftBreakMinutes(c.settings)}';
-                },
-                icon: const Icon(Icons.schedule),
-                label: const Text('套用班次时间'),
-              ),
-              const SizedBox(height: 12),
-              // 类型选择
-              Row(
-                children: [
-                  const Text('类型：',
-                      style: TextStyle(color: AppColors.inkSoft)),
-                  ChoiceChip(
-                    label: const Text('工作日'),
-                    selected: dayType == DayType.workday,
-                    onSelected: (_) => setState(() => dayType = DayType.workday),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('周末'),
-                    selected: dayType == DayType.weekend,
-                    onSelected: (_) => setState(() => dayType = DayType.weekend),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    label: const Text('节假日'),
-                    selected: dayType == DayType.holiday,
-                    onSelected: (_) => setState(() => dayType = DayType.holiday),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (rec != null)
-                TextButton.icon(
-                  onPressed: () {
-                    c.deleteRecord(rec.id);
-                    Navigator.pop(ctx);
-                  },
-                  icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                  label: const Text('删除这条记录',
-                      style: TextStyle(color: AppColors.danger)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      '工时记录',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    SizedBox(
+                      width: 96,
+                      child: SeasideButton(
+                        label: '补记',
+                        icon: Icons.add,
+                        height: 36,
+                        onTap: () => showRecordEditorSheet(context, c),
+                      ),
+                    ),
+                  ],
                 ),
-              ElevatedButton(
-                onPressed: () {
-                  final date = dateCtrl.text.trim();
-                  final inT = inCtrl.text.trim();
-                  final outT = outCtrl.text.trim();
-                  if (date.isEmpty || inT.isEmpty) return;
-                  c.upsertRecord(WorkRecord(
-                    id: rec?.id ?? '${DateTime.now().millisecondsSinceEpoch}',
-                    date: date,
-                    inTime: inT,
-                    outTime: outT.isEmpty ? null : outT,
-                    breakMin: int.tryParse(breakCtrl.text) ?? 0,
-                    otStartMin: Pay.toMinutes(otStartCtrl.text),
-                    dayType: dayType,
-                    note: noteCtrl.text,
-                    auto: rec?.auto ?? false,
-                  ));
-                  Navigator.pop(ctx);
-                },
-                child: const Text('保存'),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: MonthNavigator(controller: c),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                child: _buildMonthStrip(summary),
+              ),
+              Expanded(
+                child: monthRecords.isEmpty
+                    ? _buildEmpty(context, c)
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                        itemCount: monthRecords.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 10),
+                        itemBuilder: (context, i) {
+                          return _buildRecordCard(context, c, monthRecords[i]);
+                        },
+                      ),
               ),
             ],
           ),
@@ -343,25 +81,274 @@ class _RecordsPageState extends State<RecordsPage> {
     );
   }
 
-  Widget _field(String label, TextEditingController ctrl, {String? hint}) {
+  Widget _buildMonthStrip(Summary summary) {
+    final t = summary.totals;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.ink, width: 1.4),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          _stripItem('出勤', '${t.days} 天'),
+          _stripItem('总工时', Pay.durationText(t.minutes)),
+          _stripItem('加班', Pay.durationText(t.otMinutes), accent: AppColors.coral),
+          _stripItem('加班费', Pay.money(t.pay), accent: AppColors.seaDeep),
+        ],
+      ),
+    );
+  }
+
+  Widget _stripItem(String label, String value, {Color accent = AppColors.ink}) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-        const SizedBox(height: 4),
-        TextField(
-          controller: ctrl,
-          decoration: InputDecoration(hintText: hint, isDense: true),
+        Text(label, style: const TextStyle(fontSize: 10, color: AppColors.inkSoft)),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: accent,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     );
   }
 
-  String _minToHM(int? min) {
-    if (min == null) return '18:00';
-    final h = min ~/ 60;
-    final m = min % 60;
-    return '${Pay.pad2(h)}:${Pay.pad2(m)}';
+  Widget _buildEmpty(BuildContext context, AppController c) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: SeasideCard(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.wb_sunny_outlined, size: 46, color: AppColors.sea),
+              const SizedBox(height: 10),
+              const Text(
+                '这个月还没有工时记录',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                '工作日到点会自动开始计时，也可以点下方手动补记',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: 160,
+                child: SeasideButton(
+                  label: '补记一笔',
+                  icon: Icons.edit_calendar_outlined,
+                  height: 42,
+                  onTap: () => showRecordEditorSheet(context, c),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecordCard(BuildContext context, AppController c, WorkRecord rec) {
+    final calc = Pay.calcRecord(rec, c.settings, dayTypeResolver: CalendarData.typeOf);
+    final d = DateTime.parse(rec.date);
+    final lunar = Lunar.lunarText(d.year, d.month, d.day);
+    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final stdMin = Pay.shiftDuration(c.settings);
+    final leaveMin = (rec.outTime != null && calc.type == DayType.workday && calc.normalMinutes < stdMin)
+        ? stdMin - calc.normalMinutes
+        : 0;
+
+    Color stripeColor;
+    Color dateBg;
+    switch (calc.type) {
+      case DayType.weekend:
+        stripeColor = AppColors.sky;
+        dateBg = AppColors.weekendBg;
+        break;
+      case DayType.holiday:
+        stripeColor = AppColors.coral;
+        dateBg = AppColors.holidayBg;
+        break;
+      default:
+        stripeColor = AppColors.sea;
+        dateBg = AppColors.paperTint;
+    }
+
+    return SeasideCard(
+      padding: EdgeInsets.zero,
+      shadowOffset: 2.5,
+      onTap: () => showRecordEditorSheet(context, c, record: rec),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 左侧类型色条
+            Container(width: 5, color: stripeColor),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                child: Row(
+                  children: [
+                    // 日期块
+                    Container(
+                      width: 48,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        color: dateBg,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.ink, width: 1.1),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${d.day}',
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.ink,
+                              height: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '周${weekdays[d.weekday - 1]}',
+                            style: const TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.inkSoft,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // 中间信息
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            rec.outTime != null
+                                ? '${rec.inTime} → ${rec.outTime}'
+                                : '${rec.inTime} 上班中',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              _pill(calc.typeLabel, stripeColor),
+                              if (rec.auto) _pill('自动', AppColors.inkSoft),
+                              if (leaveMin > 0)
+                                _pill('缺勤 ${Pay.durationText(leaveMin)}', AppColors.danger),
+                              Text(
+                                lunar.displayLabel,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  color: AppColors.inkSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (rec.note.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              rec.note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.inkSoft,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // 右侧加班费与工时
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          calc.otMinutes > 0 ? Pay.money(calc.pay) : '正常',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900,
+                            color: calc.otMinutes > 0 ? AppColors.coral : AppColors.sea,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          rec.outTime != null
+                              ? '工时 ${Pay.durationText(calc.minutes)}'
+                              : '计时中',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.inkSoft,
+                          ),
+                        ),
+                        if (calc.otMinutes > 0)
+                          Text(
+                            '加班 ${Pay.durationText(calc.otMinutes)}',
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.coral,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
   }
 }

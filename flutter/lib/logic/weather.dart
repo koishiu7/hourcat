@@ -1,4 +1,5 @@
-/// 工时娘 · 天气服务（open-meteo 免费接口，无需 API Key）
+/// 工时娘 · 天气服务（Open-Meteo 免费接口，无需 API Key）
+/// v2.1 升级：支持未来 5 天预报、降水概率、通勤建议、本地缓存、10 秒超时保护及在线城市搜索。
 library;
 
 import 'dart:convert';
@@ -8,7 +9,62 @@ class CityInfo {
   final String name;
   final double lat;
   final double lon;
-  const CityInfo(this.name, this.lat, this.lon);
+  final String region;
+
+  const CityInfo(this.name, this.lat, this.lon, {this.region = ''});
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'lat': lat,
+        'lon': lon,
+        'region': region,
+      };
+
+  factory CityInfo.fromJson(Map<String, dynamic> json) {
+    return CityInfo(
+      json['name'] as String? ?? '东莞大宁',
+      (json['lat'] as num?)?.toDouble() ?? 22.816,
+      (json['lon'] as num?)?.toDouble() ?? 113.789,
+      region: json['region'] as String? ?? '',
+    );
+  }
+}
+
+class DailyForecast {
+  final String date; // YYYY-MM-DD
+  final double tempMax;
+  final double tempMin;
+  final int code;
+  final int precipProb;
+
+  const DailyForecast({
+    required this.date,
+    required this.tempMax,
+    required this.tempMin,
+    required this.code,
+    required this.precipProb,
+  });
+
+  String get desc => weatherCodeName(code);
+  String get iconKey => weatherCodeIconKey(code);
+
+  Map<String, dynamic> toJson() => {
+        'date': date,
+        'tempMax': tempMax,
+        'tempMin': tempMin,
+        'code': code,
+        'precipProb': precipProb,
+      };
+
+  factory DailyForecast.fromJson(Map<String, dynamic> json) {
+    return DailyForecast(
+      date: json['date'] as String? ?? '',
+      tempMax: (json['tempMax'] as num?)?.toDouble() ?? 0,
+      tempMin: (json['tempMin'] as num?)?.toDouble() ?? 0,
+      code: (json['code'] as num?)?.round() ?? 0,
+      precipProb: (json['precipProb'] as num?)?.round() ?? 0,
+    );
+  }
 }
 
 class Weather {
@@ -18,6 +74,10 @@ class Weather {
   final double? wind;
   final int code;
   final String city;
+  final bool isDay;
+  final List<DailyForecast> daily;
+  final DateTime updatedAt;
+  final bool fromCache;
 
   const Weather({
     required this.temp,
@@ -26,19 +86,146 @@ class Weather {
     this.wind,
     required this.code,
     required this.city,
+    this.isDay = true,
+    this.daily = const [],
+    required this.updatedAt,
+    this.fromCache = false,
   });
 
-  String get desc => _names[code] ?? '天气';
-  String get iconKey {
-    if (code == 0 || code == 1) return 'sun';
-    if (code == 2 || code == 3) return 'cloud';
-    if (code >= 45 && code <= 48) return 'fog';
-    if (code >= 51 && code <= 67) return 'rain';
-    if (code >= 71 && code <= 77) return 'snow';
-    if (code >= 80 && code <= 82) return 'rain';
-    if (code >= 85 && code <= 86) return 'snow';
-    if (code >= 95) return 'storm';
-    return 'cloud';
+  String get desc => weatherCodeName(code);
+  String get iconKey => weatherCodeIconKey(code);
+
+  DailyForecast? get todayForecast => daily.isNotEmpty ? daily.first : null;
+  double? get todayMax => todayForecast?.tempMax;
+  double? get todayMin => todayForecast?.tempMin;
+  int? get todayPrecipProb => todayForecast?.precipProb;
+
+  /// 通勤穿衣与带伞小贴士
+  String get commuteTip {
+    final rainProb = todayPrecipProb ?? 0;
+    if (code >= 95) {
+      return '有雷阵雨，上下班注意避雨与雷电安全';
+    }
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82) || rainProb >= 55) {
+      return '降水概率 $rainProb%，出门记得随身带伞';
+    }
+    if (temp >= 33 || feels >= 35) {
+      return '天气炎热，注意防晒补水，小心中暑';
+    }
+    if (temp <= 12) {
+      return '早晚偏凉，通勤记得加件防风外套';
+    }
+    if ((wind ?? 0) >= 28) {
+      return '阵风较大，骑行或步行通勤注意安全';
+    }
+    if (code == 45 || code == 48) {
+      return '有雾能见度偏低，通勤路上注意慢行';
+    }
+    return '天气舒爽，祝今天顺顺利利、准点收工';
+  }
+
+  Weather copyWith({bool? fromCache}) => Weather(
+        temp: temp,
+        feels: feels,
+        humidity: humidity,
+        wind: wind,
+        code: code,
+        city: city,
+        isDay: isDay,
+        daily: daily,
+        updatedAt: updatedAt,
+        fromCache: fromCache ?? this.fromCache,
+      );
+
+  Map<String, dynamic> toCacheJson() => {
+        'temp': temp,
+        'feels': feels,
+        'humidity': humidity,
+        'wind': wind,
+        'code': code,
+        'city': city,
+        'isDay': isDay,
+        'daily': daily.map((d) => d.toJson()).toList(),
+        'updatedAt': updatedAt.toIso8601String(),
+      };
+
+  factory Weather.fromCacheJson(Map<String, dynamic> json) {
+    return Weather(
+      temp: (json['temp'] as num).toDouble(),
+      feels: (json['feels'] as num).toDouble(),
+      humidity: (json['humidity'] as num).round(),
+      wind: (json['wind'] as num?)?.toDouble(),
+      code: (json['code'] as num).round(),
+      city: json['city'] as String? ?? '东莞大宁',
+      isDay: json['isDay'] as bool? ?? true,
+      daily: (json['daily'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(DailyForecast.fromJson)
+          .toList(),
+      updatedAt:
+          DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
+      fromCache: true,
+    );
+  }
+
+  /// 解析 Open-Meteo Forecast API 响应（纯函数，便于单测）
+  factory Weather.fromOpenMeteoJson(
+    Map<String, dynamic> json,
+    String cityName, {
+    DateTime? now,
+  }) {
+    final cur = json['current'] as Map<String, dynamic>?;
+    if (cur == null) throw Exception('no current weather data');
+
+    final dailyList = <DailyForecast>[];
+    final daily = json['daily'] as Map<String, dynamic>?;
+    if (daily != null) {
+      final times = (daily['time'] as List? ?? []).cast<Object?>();
+      final maxs = (daily['temperature_2m_max'] as List? ?? []).cast<Object?>();
+      final mins = (daily['temperature_2m_min'] as List? ?? []).cast<Object?>();
+      final codes = (daily['weather_code'] as List? ?? []).cast<Object?>();
+      final probs =
+          (daily['precipitation_probability_max'] as List? ?? []).cast<Object?>();
+
+      for (var i = 0; i < times.length; i++) {
+        final date = times[i]?.toString() ?? '';
+        if (date.isEmpty) continue;
+        final tmax = i < maxs.length && maxs[i] is num
+            ? (maxs[i] as num).toDouble()
+            : 0.0;
+        final tmin = i < mins.length && mins[i] is num
+            ? (mins[i] as num).toDouble()
+            : 0.0;
+        final c = i < codes.length && codes[i] is num
+            ? (codes[i] as num).round()
+            : 0;
+        final prob = i < probs.length && probs[i] is num
+            ? (probs[i] as num).round()
+            : 0;
+        dailyList.add(DailyForecast(
+          date: date,
+          tempMax: tmax,
+          tempMin: tmin,
+          code: c,
+          precipProb: prob,
+        ));
+      }
+    }
+
+    return Weather(
+      temp: (cur['temperature_2m'] as num).toDouble(),
+      feels: (cur['apparent_temperature'] as num).toDouble(),
+      humidity: (cur['relative_humidity_2m'] as num).round(),
+      wind: cur['wind_speed_10m'] != null
+          ? (cur['wind_speed_10m'] as num).toDouble()
+          : null,
+      code: (cur['weather_code'] as num).round(),
+      city: cityName,
+      isDay: cur['is_day'] == null ? true : (cur['is_day'] as num).round() == 1,
+      daily: dailyList,
+      updatedAt: now ?? DateTime.now(),
+      fromCache: false,
+    );
   }
 }
 
@@ -56,58 +243,105 @@ const Map<int, String> _names = {
   95: '雷阵雨', 96: '雷阵雨伴冰雹', 99: '雷阵雨伴冰雹',
 };
 
-/// 城市列表（顺序即切换顺序），默认「东莞大宁」
+String weatherCodeName(int code) => _names[code] ?? '多云';
+
+String weatherCodeIconKey(int code) {
+  if (code == 0 || code == 1) return 'sun';
+  if (code == 2 || code == 3) return 'cloud';
+  if (code >= 45 && code <= 48) return 'fog';
+  if (code >= 51 && code <= 67) return 'rain';
+  if (code >= 71 && code <= 77) return 'snow';
+  if (code >= 80 && code <= 82) return 'rain';
+  if (code >= 85 && code <= 86) return 'snow';
+  if (code >= 95) return 'storm';
+  return 'cloud';
+}
+
+/// 东莞热门镇街（方便本地用户一键切换）
+const List<CityInfo> dongguanTowns = [
+  CityInfo('东莞大宁', 22.8160, 113.7890, region: '广东 · 东莞虎门'),
+  CityInfo('东莞市区', 23.0207, 113.7518, region: '广东 · 东莞南城'),
+  CityInfo('东莞虎门', 22.8206, 113.6710, region: '广东 · 东莞'),
+  CityInfo('东莞长安', 22.8124, 113.8037, region: '广东 · 东莞'),
+  CityInfo('东莞松山湖', 22.9278, 113.8891, region: '广东 · 东莞'),
+  CityInfo('东莞厚街', 22.9369, 113.6725, region: '广东 · 东莞'),
+  CityInfo('东莞塘厦', 22.8016, 114.1011, region: '广东 · 东莞'),
+];
+
+/// 城市列表（默认「东莞大宁」）
 const List<CityInfo> cities = [
-  CityInfo('东莞大宁', 22.816, 113.789),
-  CityInfo('东莞', 23.0207, 113.7518),
-  CityInfo('广州', 23.1291, 113.2644),
-  CityInfo('深圳', 22.5431, 114.0579),
-  CityInfo('佛山', 23.0218, 113.1219),
-  CityInfo('珠海', 22.2707, 113.5767),
-  CityInfo('香港', 22.3193, 114.1694),
-  CityInfo('北京', 39.9042, 116.4074),
-  CityInfo('上海', 31.2304, 121.4737),
-  CityInfo('杭州', 30.2741, 120.1551),
-  CityInfo('成都', 30.5728, 104.0668),
-  CityInfo('重庆', 29.5630, 106.5516),
-  CityInfo('武汉', 30.5928, 114.3055),
-  CityInfo('南京', 32.0603, 118.7969),
-  CityInfo('苏州', 31.2989, 120.5853),
-  CityInfo('西安', 34.3416, 108.9398),
-  CityInfo('天津', 39.3434, 117.3616),
-  CityInfo('长沙', 28.2282, 112.9388),
-  CityInfo('郑州', 34.7466, 113.6254),
-  CityInfo('青岛', 36.0671, 120.3826),
-  CityInfo('厦门', 24.4798, 118.0894),
+  ...dongguanTowns,
+  CityInfo('深圳', 22.5431, 114.0579, region: '广东'),
+  CityInfo('广州', 23.1291, 113.2644, region: '广东'),
+  CityInfo('佛山', 23.0218, 113.1219, region: '广东'),
+  CityInfo('珠海', 22.2707, 113.5767, region: '广东'),
+  CityInfo('惠州', 23.1115, 114.4168, region: '广东'),
+  CityInfo('中山', 22.5176, 113.3926, region: '广东'),
+  CityInfo('香港', 22.3193, 114.1694, region: '香港'),
+  CityInfo('北京', 39.9042, 116.4074, region: '北京'),
+  CityInfo('上海', 31.2304, 121.4737, region: '上海'),
+  CityInfo('杭州', 30.2741, 120.1551, region: '浙江'),
+  CityInfo('成都', 30.5728, 104.0668, region: '四川'),
+  CityInfo('重庆', 29.5630, 106.5516, region: '重庆'),
+  CityInfo('武汉', 30.5928, 114.3055, region: '湖北'),
+  CityInfo('南京', 32.0603, 118.7969, region: '江苏'),
+  CityInfo('苏州', 31.2989, 120.5853, region: '江苏'),
+  CityInfo('西安', 34.3416, 108.9398, region: '陕西'),
+  CityInfo('长沙', 28.2282, 112.9388, region: '湖南'),
+  CityInfo('厦门', 24.4798, 118.0894, region: '福建'),
+  CityInfo('青岛', 36.0671, 120.3826, region: '山东'),
 ];
 
 CityInfo cityCoords(String name) {
   for (final c in cities) {
     if (c.name == name) return c;
   }
+  if (name == '东莞') return dongguanTowns[1];
   return cities.first;
 }
 
-Future<Weather> fetchWeather(String cityName) async {
-  final c = cityCoords(cityName);
+/// 获取实况 + 未来 5 天天气预报
+Future<Weather> fetchWeatherByCity(CityInfo c) async {
   final url =
       'https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}'
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=auto';
-  final resp = await http.get(Uri.parse(url));
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m'
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      '&forecast_days=5&timezone=auto';
+  final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
   if (resp.statusCode != 200) {
     throw Exception('http ${resp.statusCode}');
   }
   final json = jsonDecode(resp.body) as Map<String, dynamic>;
-  final cur = json['current'] as Map<String, dynamic>?;
-  if (cur == null) throw Exception('no current');
-  return Weather(
-    temp: (cur['temperature_2m'] as num).toDouble(),
-    feels: (cur['apparent_temperature'] as num).toDouble(),
-    humidity: (cur['relative_humidity_2m'] as num).round(),
-    wind: cur['wind_speed_10m'] != null
-        ? (cur['wind_speed_10m'] as num).toDouble()
-        : null,
-    code: (cur['weather_code'] as num).round(),
-    city: c.name,
-  );
+  return Weather.fromOpenMeteoJson(json, c.name);
+}
+
+/// 兼容旧签名
+Future<Weather> fetchWeather(String cityName) =>
+    fetchWeatherByCity(cityCoords(cityName));
+
+/// 在线搜索全球/国内城市（Open-Meteo Geocoding API，支持中文）
+Future<List<CityInfo>> searchCities(String query) async {
+  final q = query.trim();
+  if (q.isEmpty) return [];
+  final url =
+      'https://geocoding-api.open-meteo.com/v1/search?name=${Uri.encodeQueryComponent(q)}&count=8&language=zh&format=json';
+  final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 8));
+  if (resp.statusCode != 200) return [];
+  final json = jsonDecode(resp.body) as Map<String, dynamic>;
+  final results = json['results'] as List? ?? [];
+  return results.whereType<Map<String, dynamic>>().map((item) {
+    final name = item['name'] as String? ?? '';
+    final admin1 = item['admin1'] as String? ?? '';
+    final country = item['country'] as String? ?? '';
+    final regionParts = [
+      if (country.isNotEmpty && country != name) country,
+      if (admin1.isNotEmpty && admin1 != name) admin1,
+    ];
+    return CityInfo(
+      name,
+      (item['latitude'] as num).toDouble(),
+      (item['longitude'] as num).toDouble(),
+      region: regionParts.join(' · '),
+    );
+  }).where((c) => c.name.isNotEmpty).toList();
 }

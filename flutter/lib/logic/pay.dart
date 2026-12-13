@@ -8,6 +8,10 @@
 /// - 节假日：全部工时 ×3（一般不加）
 library;
 
+import 'deduction.dart';
+
+export 'deduction.dart';
+
 class PaySettings {
   final double baseSalary; // 底薪（元/月）= 2300 基本 + 2700 绩效
   final double otBase; // 加班基数（元/月，东莞最低工资）
@@ -23,6 +27,7 @@ class PaySettings {
   final String shiftAMOut;
   final String shiftPMIn;
   final String shiftPMOut;
+  final DeductionSettings deduction;
 
   const PaySettings({
     this.baseSalary = 5000,
@@ -39,6 +44,7 @@ class PaySettings {
     this.shiftAMOut = '11:50',
     this.shiftPMIn = '13:20',
     this.shiftPMOut = '17:20',
+    this.deduction = const DeductionSettings(),
   });
 
   PaySettings copyWith({
@@ -56,6 +62,7 @@ class PaySettings {
     String? shiftAMOut,
     String? shiftPMIn,
     String? shiftPMOut,
+    DeductionSettings? deduction,
   }) {
     return PaySettings(
       baseSalary: baseSalary ?? this.baseSalary,
@@ -72,6 +79,7 @@ class PaySettings {
       shiftAMOut: shiftAMOut ?? this.shiftAMOut,
       shiftPMIn: shiftPMIn ?? this.shiftPMIn,
       shiftPMOut: shiftPMOut ?? this.shiftPMOut,
+      deduction: deduction ?? this.deduction,
     );
   }
 
@@ -90,6 +98,7 @@ class PaySettings {
         'shiftAMOut': shiftAMOut,
         'shiftPMIn': shiftPMIn,
         'shiftPMOut': shiftPMOut,
+        'deduction': deduction.toJson(),
       };
 
   factory PaySettings.fromJson(Map<String, dynamic>? json) {
@@ -114,6 +123,7 @@ class PaySettings {
       shiftAMOut: str(json['shiftAMOut'], '11:50'),
       shiftPMIn: str(json['shiftPMIn'], '13:20'),
       shiftPMOut: str(json['shiftPMOut'], '17:20'),
+      deduction: DeductionSettings.fromJson(json['deduction'] as Map<String, dynamic>?),
     );
   }
 }
@@ -239,7 +249,8 @@ class Summary {
   final PaySettings settings;
   final double rate;
   final double baseSalary;
-  final double gross;
+  final double gross; // 底薪 + 加班费 - 请假扣款
+  final DeductionBreakdown deduction;
   final Totals totals;
   final List<(WorkRecord, RecordCalc)> list;
 
@@ -249,9 +260,16 @@ class Summary {
     required this.rate,
     required this.baseSalary,
     required this.gross,
+    required this.deduction,
     required this.totals,
     required this.list,
   });
+
+  /// 含月度补贴的税前应发合计
+  double get totalGross => deduction.grossTotal;
+
+  /// 扣完东莞社保、公积金、个税及其他扣款后的预计到手实发
+  double get netPay => deduction.netPay;
 }
 
 class Pay {
@@ -469,12 +487,16 @@ class Pay {
     totals.holidayPay = round2(totals.holidayPay);
     totals.leaveDeduction = round2(totals.leaveDeduction);
 
+    final gross = round2(settings.baseSalary + totals.pay - totals.leaveDeduction);
+    final deduction = DeductionCalculator.calculate(gross, settings.deduction);
+
     return Summary(
       month: month,
       settings: settings,
       rate: hourlyRate(settings),
       baseSalary: settings.baseSalary,
-      gross: round2(settings.baseSalary + totals.pay - totals.leaveDeduction),
+      gross: gross,
+      deduction: deduction,
       totals: totals,
       list: list,
     );
