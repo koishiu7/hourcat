@@ -4,6 +4,7 @@ import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/lunar.dart';
+import '../logic/i18n.dart';
 import '../widgets/seaside_widgets.dart';
 
 class RecordsPage extends StatelessWidget {
@@ -13,6 +14,7 @@ class RecordsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final c = controller;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
@@ -49,7 +51,7 @@ class RecordsPage extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '工时记录',
+                          tr.logsTitle,
                           style: TextStyle(
                             fontSize: 21,
                             fontWeight: FontWeight.w900,
@@ -61,7 +63,7 @@ class RecordsPage extends StatelessWidget {
                     SizedBox(
                       width: 96,
                       child: GlassGradientButton(
-                        label: '补记',
+                        label: tr.btnAddLog,
                         icon: Icons.add_rounded,
                         height: 38,
                         onTap: () => showRecordEditorSheet(context, c),
@@ -76,17 +78,17 @@ class RecordsPage extends StatelessWidget {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                child: _buildMonthStrip(p, summary),
+                child: _buildMonthStrip(p, tr, summary),
               ),
               Expanded(
                 child: monthRecords.isEmpty
-                    ? _buildEmpty(context, p, c)
+                    ? _buildEmpty(context, p, tr, c)
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
                         itemCount: monthRecords.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, i) =>
-                            _buildRecordCard(context, p, c, monthRecords[i]),
+                            _buildRecordCard(context, p, tr, c, monthRecords[i]),
                       ),
               ),
             ],
@@ -96,7 +98,7 @@ class RecordsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildMonthStrip(GlassPalette p, Summary summary) {
+  Widget _buildMonthStrip(GlassPalette p, S tr, Summary summary) {
     final t = summary.totals;
     return GlassCard(
       radius: 18,
@@ -105,10 +107,10 @@ class RecordsPage extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _stripItem(p, '出勤', '${t.days} 天', p.ink),
-          _stripItem(p, '总工时', Pay.durationText(t.minutes), p.ink),
-          _stripItem(p, '加班', Pay.durationText(t.otMinutes), p.otAccent),
-          _stripItem(p, '加班费', Pay.money(t.pay), p.primary),
+          _stripItem(p, tr.stripDays, tr.en ? '${t.days} d' : '${t.days} 天', p.ink),
+          _stripItem(p, tr.stripHours, Pay.durationText(t.minutes), p.ink),
+          _stripItem(p, tr.stripOt, Pay.durationText(t.otMinutes), p.otAccent),
+          _stripItem(p, tr.stripOtPay, Pay.money(t.pay), p.primary),
         ],
       ),
     );
@@ -132,7 +134,7 @@ class RecordsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildEmpty(BuildContext context, GlassPalette p, AppController c) {
+  Widget _buildEmpty(BuildContext context, GlassPalette p, S tr, AppController c) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
@@ -144,7 +146,7 @@ class RecordsPage extends StatelessWidget {
               Icon(Icons.schedule_outlined, size: 44, color: p.primary),
               const SizedBox(height: 10),
               Text(
-                '本月还没有工时记录',
+                tr.emptyLogsTitle,
                 style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w800,
@@ -153,15 +155,15 @@ class RecordsPage extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '工作日到点会自动开始计时，也可随时手动补记',
+                tr.emptyLogsSub,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12, color: p.inkSoft),
               ),
               const SizedBox(height: 18),
               SizedBox(
-                width: 164,
+                width: 174,
                 child: GlassGradientButton(
-                  label: '补记一笔',
+                  label: tr.btnBackfillOne,
                   icon: Icons.edit_calendar_outlined,
                   height: 42,
                   onTap: () => showRecordEditorSheet(context, c),
@@ -177,13 +179,13 @@ class RecordsPage extends StatelessWidget {
   Widget _buildRecordCard(
     BuildContext context,
     GlassPalette p,
+    S tr,
     AppController c,
     WorkRecord rec,
   ) {
     final calc = Pay.calcRecord(rec, c.settings, dayTypeResolver: CalendarData.typeOf);
-    final d = DateTime.parse(rec.date);
+    final d = DateTime.tryParse(rec.date) ?? DateTime.now();
     final lunar = Lunar.lunarText(d.year, d.month, d.day);
-    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     final stdMin = Pay.shiftDuration(c.settings);
     final leaveMin =
         (rec.outTime != null && calc.type == DayType.workday && calc.normalMinutes < stdMin)
@@ -243,7 +245,7 @@ class RecordsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '周${weekdays[d.weekday - 1]}',
+                  tr.weekdayShort(d.weekday),
                   style: TextStyle(
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
@@ -261,7 +263,7 @@ class RecordsPage extends StatelessWidget {
                 Text(
                   rec.outTime != null
                       ? '${rec.inTime} → ${rec.outTime}'
-                      : '${rec.inTime} 上班中',
+                      : '${rec.inTime} ${tr.ongoingLabel}',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
@@ -275,14 +277,18 @@ class RecordsPage extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _pill(calc.typeLabel, accentColor),
-                    if (rec.auto) _pill('自动', p.inkSoft),
+                    _pill(tr.dayTypeLabel(calc.type), accentColor),
+                    if (rec.auto) _pill(tr.autoTag, p.inkSoft),
                     if (leaveMin > 0)
-                      _pill('缺勤 ${Pay.durationText(leaveMin)}', p.dangerAccent),
-                    Text(
-                      lunar.displayLabel,
-                      style: TextStyle(fontSize: 10.5, color: p.inkSoft),
-                    ),
+                      _pill(
+                        '${tr.en ? 'Leave' : '缺勤'} ${Pay.durationText(leaveMin)}',
+                        p.dangerAccent,
+                      ),
+                    if (!tr.en)
+                      Text(
+                        lunar.displayLabel,
+                        style: TextStyle(fontSize: 10.5, color: p.inkSoft),
+                      ),
                   ],
                 ),
                 if (rec.note.isNotEmpty) ...[
@@ -302,7 +308,7 @@ class RecordsPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                calc.otMinutes > 0 ? Pay.money(calc.pay) : '正常',
+                calc.otMinutes > 0 ? Pay.money(calc.pay) : tr.normalLabel,
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w900,
@@ -312,12 +318,14 @@ class RecordsPage extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                rec.outTime != null ? '工时 ${Pay.durationText(calc.minutes)}' : '计时中',
+                rec.outTime != null
+                    ? '${tr.en ? 'Work' : '工时'} ${Pay.durationText(calc.minutes)}'
+                    : tr.ongoingLabel,
                 style: TextStyle(fontSize: 11, color: p.inkSoft),
               ),
               if (calc.otMinutes > 0)
                 Text(
-                  '加班 ${Pay.durationText(calc.otMinutes)}',
+                  '${tr.stripOt} ${Pay.durationText(calc.otMinutes)}',
                   style: TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,

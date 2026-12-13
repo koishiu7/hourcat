@@ -7,6 +7,7 @@ import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/lunar.dart';
+import '../logic/i18n.dart';
 import 'seaside_widgets.dart';
 
 class CalendarCard extends StatelessWidget {
@@ -16,6 +17,7 @@ class CalendarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final month = controller.state.month;
     final parts = month.split('-');
     final year = int.parse(parts[0]);
@@ -30,7 +32,7 @@ class CalendarCard extends StatelessWidget {
       if (r.date.startsWith(month)) recMap[r.date] = r;
     }
 
-    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
+    final weekdays = tr.calendarWeekdays;
 
     return GlassCard(
       padding: const EdgeInsets.all(16),
@@ -38,10 +40,10 @@ class CalendarCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HudSectionHeader(
-            title: '农历月历',
+            title: tr.calendarTitle,
             code: 'CALENDAR',
             trailing: Text(
-              '点按日期查看/补记',
+              tr.calendarHint,
               style: TextStyle(fontSize: 10.5, color: p.inkSoft),
             ),
           ),
@@ -231,12 +233,12 @@ class CalendarCard extends StatelessWidget {
             spacing: 10,
             runSpacing: 6,
             children: [
-              _LegendDot(p.weekendFill, '周末', p),
-              _LegendDot(p.holidayFill, '节假日', p),
-              _LegendDot(p.dangerAccent, '法(×3)', p),
-              _LegendDot(p.goldAccent, '补班', p),
-              _LegendDot(p.primary, '已出勤', p),
-              _LegendDot(p.otAccent, '含加班', p),
+              _LegendDot(p.weekendFill, tr.en ? 'Weekend' : '周末', p),
+              _LegendDot(p.holidayFill, tr.en ? 'Holiday' : '节假日', p),
+              _LegendDot(p.dangerAccent, tr.en ? '3× Stat.' : '法(×3)', p),
+              _LegendDot(p.goldAccent, tr.en ? 'Makeup' : '补班', p),
+              _LegendDot(p.primary, tr.en ? 'Worked' : '已出勤', p),
+              _LegendDot(p.otAccent, tr.en ? 'OT' : '含加班', p),
             ],
           ),
         ],
@@ -252,10 +254,10 @@ class CalendarCard extends StatelessWidget {
     RecordCalc? calc,
   ) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final d = DateTime.parse(dateStr);
-    const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     final isRest = controller.isRestDay(dateStr);
-    final desc = CalendarData.detailDescription(dateStr);
+    final desc = tr.calendarDesc(dateStr);
 
     showModalBottomSheet(
       context: context,
@@ -278,7 +280,9 @@ class CalendarCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${d.year}年${d.month}月${d.day}日 · 周${weekdays[d.weekday - 1]}',
+                        tr.en
+                            ? '$dateStr · ${tr.weekdayShort(d.weekday)}'
+                            : '${d.year}年${d.month}月${d.day}日 · ${tr.weekdayShort(d.weekday)}',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -288,7 +292,7 @@ class CalendarCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         '${lunar.fullDate}'
-                        '${lunar.term.isNotEmpty ? ' · 节气：${lunar.term}' : ''}'
+                        '${lunar.term.isNotEmpty ? ' · ${tr.en ? 'Solar term' : '节气'}：${lunar.term}' : ''}'
                         '${lunar.festival.isNotEmpty && lunar.festival != lunar.term ? ' · ${lunar.festival}' : ''}',
                         style: TextStyle(fontSize: 12, color: p.inkSoft),
                       ),
@@ -343,7 +347,7 @@ class CalendarCard extends StatelessWidget {
                           Text(
                             rec.outTime != null
                                 ? '${rec.inTime} → ${rec.outTime}'
-                                : '${rec.inTime} 上班中',
+                                : '${rec.inTime} ${tr.ongoingLabel}',
                             style: TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w800,
@@ -353,7 +357,7 @@ class CalendarCard extends StatelessWidget {
                           ),
                           if (calc != null)
                             Text(
-                              calc.otMinutes > 0 ? Pay.money(calc.pay) : '正常出勤',
+                              calc.otMinutes > 0 ? Pay.money(calc.pay) : tr.normalLabel,
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
@@ -365,13 +369,14 @@ class CalendarCard extends StatelessWidget {
                       if (calc != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          '工时 ${Pay.durationText(calc.minutes)} · 加班 ${Pay.durationText(calc.otMinutes)} · 休息 ${rec.breakMin ?? controller.settings.breakMin} 分钟',
+                          '${tr.stripHours} ${Pay.durationText(calc.minutes)} · ${tr.stripOt} ${Pay.durationText(calc.otMinutes)} · ${tr.en ? 'Break' : '休息'} ${rec.breakMin ?? controller.settings.breakMin}m',
                           style: TextStyle(fontSize: 12, color: p.inkSoft),
                         ),
                       ],
                       if (rec.note.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text('备注：${rec.note}', style: TextStyle(fontSize: 12, color: p.ink)),
+                        Text('${tr.fieldNote}：${rec.note}',
+                            style: TextStyle(fontSize: 12, color: p.ink)),
                       ],
                     ],
                   ),
@@ -380,7 +385,9 @@ class CalendarCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    isRest ? '这一天已标记为个人休息日' : '这一天还没有工时记录',
+                    isRest
+                        ? (tr.en ? 'Marked as a personal rest day' : '这一天已标记为个人休息日')
+                        : (tr.en ? 'No shift logged for this day' : '这一天还没有工时记录'),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: p.inkSoft),
                   ),
@@ -390,7 +397,9 @@ class CalendarCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: GlassSubButton(
-                      label: isRest ? '取消休息' : '标记休息',
+                      label: isRest
+                          ? (tr.en ? 'Unmark Rest' : '取消休息')
+                          : (tr.en ? 'Mark Rest' : '标记休息'),
                       icon: isRest ? Icons.work_outline : Icons.self_improvement_outlined,
                       height: 44,
                       onTap: () {
@@ -402,7 +411,9 @@ class CalendarCard extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: GlassGradientButton(
-                      label: rec == null ? '补记工时' : '修改记录',
+                      label: rec == null
+                          ? (tr.en ? 'Backfill' : '补记工时')
+                          : (tr.en ? 'Edit Shift' : '修改记录'),
                       height: 44,
                       onTap: () {
                         Navigator.pop(ctx);

@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/weather.dart';
+import '../logic/i18n.dart';
 import 'seaside_widgets.dart';
 
 class WeatherCard extends StatelessWidget {
@@ -15,6 +16,7 @@ class WeatherCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final w = controller.weather;
 
     return GlassCard(
@@ -23,7 +25,7 @@ class WeatherCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HudSectionHeader(
-            title: '通勤天气',
+            title: tr.weatherTitle,
             code: 'WEATHER',
             accent: p.primary,
             trailing: Row(
@@ -106,7 +108,9 @@ class WeatherCard extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        controller.weatherError ?? '天气暂时获取不到，点按刷新重试',
+                        tr.en
+                            ? 'Weather unavailable — tap to retry'
+                            : (controller.weatherError ?? '天气暂时获取不到，点按刷新重试'),
                         style: TextStyle(fontSize: 13, color: p.inkSoft),
                       ),
                     ),
@@ -153,7 +157,7 @@ class WeatherCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            w.desc,
+                            tr.weatherDesc(w.code),
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
@@ -175,9 +179,13 @@ class WeatherCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       Text(
-                        '体感 ${w.feels.round()}° · 湿度 ${w.humidity}%'
-                        '${w.wind != null ? ' · 风 ${w.wind!.toStringAsFixed(1)}km/h' : ''}'
-                        '${w.todayPrecipProb != null ? ' · 降水 ${w.todayPrecipProb}%' : ''}',
+                        tr.en
+                            ? 'Feels ${w.feels.round()}° · Hum ${w.humidity}%'
+                                '${w.wind != null ? ' · Wind ${w.wind!.toStringAsFixed(1)}km/h' : ''}'
+                                '${w.todayPrecipProb != null ? ' · Rain ${w.todayPrecipProb}%' : ''}'
+                            : '体感 ${w.feels.round()}° · 湿度 ${w.humidity}%'
+                                '${w.wind != null ? ' · 风 ${w.wind!.toStringAsFixed(1)}km/h' : ''}'
+                                '${w.todayPrecipProb != null ? ' · 降水 ${w.todayPrecipProb}%' : ''}',
                         style: TextStyle(fontSize: 11.5, color: p.inkSoft),
                       ),
                     ],
@@ -199,7 +207,7 @@ class WeatherCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      w.commuteTip,
+                      tr.commuteTip(w),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -234,7 +242,7 @@ class WeatherCard extends StatelessWidget {
                       child: Column(
                         children: [
                           Text(
-                            _dayLabel(day.date, idx),
+                            _dayLabel(tr, day.date, idx),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
@@ -281,11 +289,13 @@ class WeatherCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  w.fromCache ? '离线缓存数据' : 'Open-Meteo 实时更新',
+                  w.fromCache
+                      ? (tr.en ? 'Cached offline' : '离线缓存数据')
+                      : (tr.en ? 'Open-Meteo Live' : 'Open-Meteo 实时更新'),
                   style: TextStyle(fontSize: 10, color: p.inkSoft),
                 ),
                 Text(
-                  '更新于 ${Pay.pad2(w.updatedAt.hour)}:${Pay.pad2(w.updatedAt.minute)}',
+                  '${tr.en ? 'Updated' : '更新于'} ${Pay.pad2(w.updatedAt.hour)}:${Pay.pad2(w.updatedAt.minute)}',
                   style: TextStyle(fontSize: 10, color: p.inkSoft),
                 ),
               ],
@@ -296,13 +306,12 @@ class WeatherCard extends StatelessWidget {
     );
   }
 
-  String _dayLabel(String dateStr, int index) {
-    if (index == 0) return '今天';
-    if (index == 1) return '明天';
+  String _dayLabel(S tr, String dateStr, int index) {
+    if (index == 0) return tr.today;
+    if (index == 1) return tr.tomorrow;
     final d = DateTime.tryParse(dateStr);
     if (d == null) return dateStr;
-    const wk = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    return wk[d.weekday - 1];
+    return tr.weekdayShort(d.weekday);
   }
 }
 
@@ -360,6 +369,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
       return StatefulBuilder(
         builder: (ctx, setModalState) {
           final p = GlassPalette.of(ctx);
+          final tr = S.of(ctx);
           Future<void> doSearch() async {
             final q = searchCtrl.text.trim();
             if (q.isEmpty) return;
@@ -372,12 +382,16 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
               setModalState(() {
                 remoteResults = list;
                 searching = false;
-                if (list.isEmpty) searchHint = '未找到「$q」，试试输入地级市或区县名';
+                if (list.isEmpty) {
+                  searchHint = tr.en ? 'No results for "$q"' : '未找到「$q」，试试输入地级市或区县名';
+                }
               });
             } catch (_) {
               setModalState(() {
                 searching = false;
-                searchHint = '在线搜索失败，请检查网络或直接选择下方预设城市';
+                searchHint = tr.en
+                    ? 'Search failed — check network or choose a preset below'
+                    : '在线搜索失败，请检查网络或直接选择下方预设城市';
               });
             }
           }
@@ -403,7 +417,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '切换天气城市',
+                        tr.cityPickerTitle,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -425,9 +439,9 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                           textInputAction: TextInputAction.search,
                           style: TextStyle(color: p.ink, fontSize: 14),
                           onSubmitted: (_) => doSearch(),
-                          decoration: const InputDecoration(
-                            hintText: '搜索任意城市或区县（如：常平、顺德、苏州）',
-                            prefixIcon: Icon(Icons.search_rounded, size: 18),
+                          decoration: InputDecoration(
+                            hintText: tr.citySearchHint,
+                            prefixIcon: const Icon(Icons.search_rounded, size: 18),
                             isDense: true,
                           ),
                         ),
@@ -436,7 +450,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                       SizedBox(
                         width: 72,
                         child: GlassGradientButton(
-                          label: searching ? '...' : '搜索',
+                          label: searching ? '...' : tr.search,
                           height: 44,
                           onTap: searching ? null : doSearch,
                         ),
@@ -450,7 +464,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   if (remoteResults.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     Text(
-                      '搜索结果',
+                      tr.en ? 'Search Results' : '搜索结果',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -479,7 +493,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   ],
                   const SizedBox(height: 14),
                   Text(
-                    '东莞常用镇街',
+                    tr.dgTownsSection,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -504,7 +518,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    '珠三角与全国城市',
+                    tr.majorCitiesSection,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,

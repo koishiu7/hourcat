@@ -4,6 +4,7 @@ library;
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../logic/pay.dart';
+import '../logic/i18n.dart';
 import 'seaside_widgets.dart';
 
 class HoursDistributionCard extends StatelessWidget {
@@ -13,22 +14,23 @@ class HoursDistributionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final t = summary.totals;
     return GlassCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const HudSectionHeader(title: '工时分布', code: 'HOURS'),
+          HudSectionHeader(title: tr.hoursDistTitle, code: 'HOURS'),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _statBox(p, '总工时', Pay.durationText(t.minutes), p.ink)),
+              Expanded(child: _statBox(p, tr.totalHoursLabel, Pay.durationText(t.minutes), p.ink)),
               const SizedBox(width: 10),
               Expanded(
                 child: _statBox(
                   p,
-                  '加班合计',
+                  tr.totalOt,
                   Pay.durationText(t.otMinutes),
                   t.otMinutes > 0 ? p.otAccent : p.ink,
                 ),
@@ -39,10 +41,17 @@ class HoursDistributionCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _statBox(p, '周末工时', Pay.durationText(t.weekendMinutes), p.secondary),
+                child: _statBox(p, tr.weekendHoursLabel, Pay.durationText(t.weekendMinutes), p.secondary),
               ),
               const SizedBox(width: 10),
-              Expanded(child: _statBox(p, '出勤天数', '${t.days} 天', p.primary)),
+              Expanded(
+                child: _statBox(
+                  p,
+                  tr.attendanceDays,
+                  tr.en ? '${t.days} d' : '${t.days} 天',
+                  p.primary,
+                ),
+              ),
             ],
           ),
         ],
@@ -85,6 +94,7 @@ class DailyHoursChartCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final parts = summary.month.split('-');
     final year = int.parse(parts[0]);
     final mon = int.parse(parts[1]);
@@ -104,11 +114,11 @@ class DailyHoursChartCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HudSectionHeader(
-            title: '每日工时',
+            title: tr.dailyChartTitle,
             code: 'TIMELINE',
             accent: p.secondary,
             trailing: Text(
-              '虚线 = 8h 基准',
+              tr.dailyChartRef,
               style: TextStyle(fontSize: 10, color: p.inkSoft),
             ),
           ),
@@ -128,10 +138,10 @@ class DailyHoursChartCard extends StatelessWidget {
           Wrap(
             spacing: 14,
             children: [
-              _BarLegend(p.primary, '正常', p),
-              _BarLegend(p.otAccent, '平日加班', p),
-              _BarLegend(p.secondary, '周末', p),
-              _BarLegend(p.goldAccent, '节假日', p),
+              _BarLegend(p.primary, tr.normalLabel, p),
+              _BarLegend(p.otAccent, tr.weekdayOtRow, p),
+              _BarLegend(p.secondary, tr.en ? 'Weekend' : '周末', p),
+              _BarLegend(p.goldAccent, tr.en ? 'Holiday' : '节假日', p),
             ],
           ),
         ],

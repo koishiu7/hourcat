@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'theme.dart';
 import 'app_controller.dart';
+import 'logic/i18n.dart';
 import 'pages/home_page.dart';
 import 'pages/records_page.dart';
 import 'pages/stats_page.dart';
@@ -43,12 +44,12 @@ class _HourCatAppState extends State<HourCatApp> {
       animation: _controller,
       builder: (context, _) {
         return MaterialApp(
-          title: '工时娘',
+          title: S.appName,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: _controller.themeMode,
-          locale: const Locale('zh', 'CN'),
+          locale: _controller.appLocale,
           supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
@@ -109,11 +110,12 @@ class RootPage extends StatelessWidget {
 
   /// 底部悬浮毛玻璃胶囊导航栏（Floating Glass Pill Dock）
   Widget _buildFloatingGlassDock(BuildContext context, GlassPalette p) {
-    const items = [
-      (Icons.schedule_outlined, Icons.schedule_rounded, '打卡'),
-      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, '记录'),
-      (Icons.bar_chart_outlined, Icons.bar_chart_rounded, '统计'),
-      (Icons.settings_outlined, Icons.settings_rounded, '设置'),
+    final tr = S.of(context);
+    final items = [
+      (Icons.schedule_outlined, Icons.schedule_rounded, tr.navClock),
+      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, tr.navLogs),
+      (Icons.bar_chart_outlined, Icons.bar_chart_rounded, tr.navStats),
+      (Icons.settings_outlined, Icons.settings_rounded, tr.navSettings),
     ];
 
     return SafeArea(

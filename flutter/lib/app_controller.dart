@@ -28,6 +28,7 @@ class AppController extends ChangeNotifier {
   int tabIndex = 0;
   ThemeMode themeMode = ThemeMode.system;
   String mascotMode = 'endfield'; // endfield / classic / minimal
+  String langMode = 'system'; // system / zh / en
 
   AppState get state => _state;
   bool get loaded => _loaded;
@@ -41,6 +42,7 @@ class AppController extends ChangeNotifier {
     weather = await Store.loadCachedWeather(cityInfo.name);
     themeMode = _parseThemeMode(await Store.loadThemeMode());
     mascotMode = await Store.loadMascotMode();
+    langMode = await Store.loadLangMode();
     final r1 = randomQuote();
     topQuote = r1;
     footQuote = randomQuoteExcluding(r1);
@@ -65,6 +67,32 @@ class AppController extends ChangeNotifier {
     mascotMode = mode;
     notifyListeners();
     await Store.saveMascotMode(mode);
+  }
+
+  Future<void> setLangMode(String mode) async {
+    langMode = mode;
+    notifyListeners();
+    await Store.saveLangMode(mode);
+  }
+
+  Locale? get appLocale {
+    if (langMode == 'zh') return const Locale('zh', 'CN');
+    if (langMode == 'en') return const Locale('en', 'US');
+    return null;
+  }
+
+  /// 将各种日期输入规范化为 YYYY-MM-DD（非法返回 null）
+  static String? normalizeDateKey(String raw) {
+    final s = raw.trim().replaceAll('/', '-').replaceAll('.', '-');
+    final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(s);
+    if (m == null) return null;
+    final y = int.parse(m.group(1)!);
+    final mo = int.parse(m.group(2)!);
+    final d = int.parse(m.group(3)!);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    final dt = DateTime(y, mo, d);
+    if (dt.year != y || dt.month != mo || dt.day != d) return null;
+    return '${dt.year}-${Pay.pad2(dt.month)}-${Pay.pad2(dt.day)}';
   }
 
   static ThemeMode _parseThemeMode(String raw) {
@@ -223,10 +251,28 @@ class AppController extends ChangeNotifier {
     _state.records.add(rec);
   }
 
-  /// 新增或更新记录
-  void upsertRecord(WorkRecord rec) {
-    _state.records.removeWhere((r) => r.id == rec.id);
-    _state.records.add(rec);
+  /// 新增或更新记录（自动规范化日期、覆盖同日旧记录、清除同日休息标记并同步月份）
+  void upsertRecord(WorkRecord rec, {bool replaceSameDate = true}) {
+    final normDate = normalizeDateKey(rec.date) ?? rec.date.trim();
+    final cleanRec = WorkRecord(
+      id: rec.id,
+      date: normDate,
+      inTime: rec.inTime,
+      outTime: rec.outTime,
+      breakMin: rec.breakMin,
+      otStartMin: rec.otStartMin,
+      dayType: rec.dayType,
+      note: rec.note,
+      auto: rec.auto,
+    );
+    _state.records.removeWhere(
+      (r) => r.id == cleanRec.id || (replaceSameDate && r.date == cleanRec.date),
+    );
+    _state.records.add(cleanRec);
+    _state.restDays.remove(cleanRec.date);
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(cleanRec.date)) {
+      _state.month = cleanRec.date.substring(0, 7);
+    }
     save();
     notifyListeners();
   }

@@ -1,8 +1,15 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hourcat/app_controller.dart';
+import 'package:hourcat/theme.dart';
+import 'package:hourcat/pages/records_page.dart';
 import 'package:hourcat/logic/pay.dart';
 import 'package:hourcat/logic/lunar.dart';
 import 'package:hourcat/logic/calendar.dart';
 import 'package:hourcat/logic/weather.dart';
+import 'package:hourcat/logic/i18n.dart';
 
 void main() {
   group('薪资计算', () {
@@ -284,6 +291,105 @@ void main() {
       expect(w.todayMax, 26.2);
       expect(w.todayPrecipProb, 80);
       expect(w.commuteTip, contains('带伞'));
+    });
+  });
+
+  group('补记工时与双语字典验证', () {
+    test('日期规范化支持单数字月日与斜杠并拦截非法日期', () {
+      expect(AppController.normalizeDateKey('2026-12-5'), '2026-12-05');
+      expect(AppController.normalizeDateKey('2026/2/3'), '2026-02-03');
+      expect(AppController.normalizeDateKey('2026-02-30'), isNull);
+      expect(AppController.normalizeDateKey('bad-date'), isNull);
+    });
+
+    test('upsertRecord 覆盖同日记录、清除休息日并同步当前月份', () {
+      SharedPreferences.setMockInitialValues({});
+      final c = AppController();
+      c.setMonth('2026-12');
+      c.toggleRestDay('2026-11-18');
+      expect(c.isRestDay('2026-11-18'), isTrue);
+
+      c.upsertRecord(const WorkRecord(
+        id: 'r1',
+        date: '2026-11-18',
+        inTime: '07:50',
+        outTime: '17:20',
+        breakMin: 90,
+      ));
+      expect(c.records.length, 1);
+      expect(c.isRestDay('2026-11-18'), isFalse);
+      expect(c.state.month, '2026-11');
+
+      // 同一天补记新记录应替换旧记录，不产生重复
+      c.upsertRecord(const WorkRecord(
+        id: 'r2',
+        date: '2026-11-18',
+        inTime: '07:50',
+        outTime: '21:00',
+        breakMin: 90,
+      ));
+      expect(c.records.length, 1);
+      expect(c.records.first.outTime, '21:00');
+    });
+
+    test('中英双语字典完整返回', () {
+      const zh = S(false);
+      const en = S(true);
+      expect(S.appName, 'EndShift');
+      expect(zh.navClock, '打卡');
+      expect(en.navClock, 'Clock');
+      expect(zh.btnSaveRecord, '保存记录');
+      expect(en.btnSaveRecord, 'Save Record');
+    });
+
+    testWidgets('记录页点击「补记」并点击「保存记录」成功写入工时（中文 & 英文双语）', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final c = AppController();
+      c.setMonth('2026-12');
+
+      // 1. 中文界面补记测试
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: RecordsPage(controller: c),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('补记'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('保存记录'), findsOneWidget);
+      await tester.ensureVisible(find.text('保存记录'));
+      await tester.tap(find.text('保存记录'));
+      await tester.pumpAndSettle();
+
+      expect(c.records.length, 1);
+      expect(c.records.first.outTime, isNotNull);
+
+      // 2. 英文界面渲染与按钮测试
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark,
+        locale: const Locale('en', 'US'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: RecordsPage(controller: c),
+      ));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Shift Logs'), findsOneWidget);
+      await tester.tap(find.text('Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Save Record'), findsOneWidget);
     });
   });
 }

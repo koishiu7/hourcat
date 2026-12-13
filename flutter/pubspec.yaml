@@ -1,8 +1,8 @@
 name: hourcat
-description: "工时娘 · 终末地工业秩序感 × 清透玻璃打工记账 App"
+description: "EndShift · 终末地工业秩序感 × 清透玻璃双语工时终端"
 publish_to: 'none'
 
-version: 3.0.0+3
+version: 3.1.0+4
 
 environment:
   sdk: ^3.14.0

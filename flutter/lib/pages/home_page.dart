@@ -5,6 +5,7 @@ import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/lunar.dart';
+import '../logic/i18n.dart';
 import '../widgets/seaside_widgets.dart';
 import '../widgets/weather_card.dart';
 
@@ -107,6 +108,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildTopBar(BuildContext context, GlassPalette p, AppController c) {
+    final tr = S.of(context);
     const wk = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
     final lunar = Lunar.lunarText(_now.year, _now.month, _now.day);
     final w = c.weather;
@@ -118,7 +120,9 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · ${lunar.displayLabel}',
+                tr.en
+                    ? '${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · 24H'
+                    : '${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · ${lunar.displayLabel}',
                 style: TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10.5,
@@ -132,16 +136,16 @@ class _HomePageState extends State<HomePage> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Text(
-                    '工时娘',
+                    S.appName,
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: 23,
                       fontWeight: FontWeight.w900,
                       color: p.ink,
-                      letterSpacing: -0.2,
-                      height: 1.1,
+                      letterSpacing: -0.4,
+                      height: 1.05,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 7),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
@@ -150,7 +154,7 @@ class _HomePageState extends State<HomePage> {
                       border: Border.all(color: p.primary.withValues(alpha: 0.35)),
                     ),
                     child: Text(
-                      'v3',
+                      'v3.1',
                       style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 10,
@@ -164,7 +168,6 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
-        // 顶部毛玻璃天气胶囊（点按切换城市或刷新）
         GestureDetector(
           onTap: () => showCityPickerSheet(context, c),
           child: GlassCard(
@@ -212,7 +215,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    c.weatherLoading ? '获取中' : c.city,
+                    c.weatherLoading ? tr.fetching : c.city,
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -240,7 +243,9 @@ class _HomePageState extends State<HomePage> {
     RecordCalc? calc,
   ) {
     final showMascot = c.mascotMode != 'minimal';
-    final (hudTag, hudMsg, hudColor) = _dialogueForState(p, c, rec, isRest, dayType, calc);
+    final tr = S.of(context);
+    final (hudTag, hudMsg, hudColor) =
+        _dialogueForState(p, tr, c, rec, isRest, dayType, calc);
 
     return Stack(
       clipBehavior: Clip.none,
@@ -352,6 +357,7 @@ class _HomePageState extends State<HomePage> {
 
   (String, String, Color) _dialogueForState(
     GlassPalette p,
+    S tr,
     AppController c,
     WorkRecord? rec,
     bool isRest,
@@ -359,19 +365,29 @@ class _HomePageState extends State<HomePage> {
     RecordCalc? calc,
   ) {
     if (isRest) {
-      return ('STATUS // REST DAY', '今日已标记休息，安心充电放松，无需打卡。', p.mintAccent);
+      return (
+        'STATUS // REST DAY',
+        tr.en
+            ? 'Rest day active. Recharge well — no clock-in required.'
+            : '今日已标记休息，安心充电放松，无需打卡。',
+        p.mintAccent,
+      );
     }
     if (rec == null) {
       if (dayType == DayType.workday) {
         return (
           'STANDBY // ${c.settings.shiftAMIn}',
-          '到 ${c.settings.shiftAMIn} 将自动开始计时，也可以现在手动打卡。',
+          tr.en
+              ? 'Auto clock-in starts at ${c.settings.shiftAMIn}, or start manually anytime.'
+              : '到 ${c.settings.shiftAMIn} 将自动开始计时，也可以现在手动打卡。',
           p.primary,
         );
       }
       return (
-        'OFF DUTY // ${dayType.label}',
-        '今天是${dayType.label}，好好享受假期；若需加班可手动开始。',
+        'OFF DUTY // ${tr.dayTypeLabel(dayType)}',
+        tr.en
+            ? 'Today is ${tr.dayTypeLabel(dayType)}. Start manually if logging OT.'
+            : '今天是${dayType.label}，好好享受假期；若需加班可手动开始。',
         p.secondary,
       );
     }
@@ -380,22 +396,30 @@ class _HomePageState extends State<HomePage> {
       if (ot > 0) {
         return (
           'PROTOCOL // OT ×${c.settings.weekdayRate}',
-          '已有效加班 ${Pay.durationText(ot)}，辛苦了，收工路上记得注意安全。',
+          tr.en
+              ? 'Logged ${Pay.durationText(ot)} OT. Wrap up safely when ready.'
+              : '已有效加班 ${Pay.durationText(ot)}，辛苦了，收工路上记得注意安全。',
           p.otAccent,
         );
       }
       return (
         'SHIFT // ON DUTY',
-        '${rec.inTime} 已到岗，当前平稳推进中，保持节奏。',
+        tr.en
+            ? 'On shift since ${rec.inTime}. All metrics nominal.'
+            : '${rec.inTime} 已到岗，当前平稳推进中，保持节奏。',
         p.primary,
       );
     }
     final ot = calc?.otMinutes ?? 0;
     return (
       'SHIFT // COMPLETE',
-      ot > 0
-          ? '今日已收工！收获加班费 ${Pay.money(calc!.pay)}，好好休息吧。'
-          : '今日准点收工，辛苦了，祝今晚好梦。',
+      tr.en
+          ? (ot > 0
+              ? 'Shift complete! Earned ${Pay.money(calc!.pay)} OT pay.'
+              : 'Shift complete on schedule. Have a restful evening.')
+          : (ot > 0
+              ? '今日已收工！收获加班费 ${Pay.money(calc!.pay)}，好好休息吧。'
+              : '今日准点收工，辛苦了，祝今晚好梦。'),
       p.mintAccent,
     );
   }
@@ -410,6 +434,7 @@ class _HomePageState extends State<HomePage> {
     DayType dayType,
     RecordCalc? calc,
   ) {
+    final tr = S.of(context);
     final stdMin = Pay.shiftDuration(c.settings);
     final workedMin = calc?.minutes ?? 0;
     final otMin = calc?.otMinutes ?? 0;
@@ -421,23 +446,23 @@ class _HomePageState extends State<HomePage> {
     String statusPill;
     Color statusColor;
     if (isRest) {
-      statusPill = '● 休息中';
+      statusPill = tr.statusRest;
       statusColor = p.mintAccent;
     } else if (rec == null) {
-      statusPill = '○ 待上班';
+      statusPill = tr.statusStandby;
       statusColor = p.inkSoft;
     } else if (rec.outTime == null) {
-      statusPill = otMin > 0 ? '● 加班中' : '● 上班中';
+      statusPill = otMin > 0 ? tr.statusOvertime : tr.statusWorking;
       statusColor = otMin > 0 ? p.otAccent : p.primary;
     } else {
-      statusPill = '✓ 已收工';
+      statusPill = tr.statusDone;
       statusColor = p.mintAccent;
     }
 
     final topInfo = rec == null
-        ? '班次 ${c.settings.shiftAMIn}–${c.settings.shiftPMOut} · 24H'
+        ? '${tr.en ? 'SHIFT' : '班次'} ${c.settings.shiftAMIn}–${c.settings.shiftPMOut} · 24H'
         : rec.outTime == null
-            ? '${rec.inTime} 上班 · 午休 ${rec.breakMin ?? Pay.shiftBreakMinutes(c.settings)}m'
+            ? '${rec.inTime} ${tr.en ? 'IN' : '上班'} · ${tr.en ? 'BRK' : '午休'} ${rec.breakMin ?? Pay.shiftBreakMinutes(c.settings)}m'
             : '${rec.inTime} → ${rec.outTime} · 24H';
 
     return GlassCard(
@@ -511,10 +536,7 @@ class _HomePageState extends State<HomePage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    '今日工时',
-                    style: TextStyle(fontSize: 10.5, color: p.inkSoft),
-                  ),
+                  Text(tr.todayHours, style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
                   const SizedBox(height: 2),
                   Text(
                     Pay.durationText(workedMin),
@@ -551,7 +573,7 @@ class _HomePageState extends State<HomePage> {
               Text(
                 otMin > 0
                     ? 'OT +${Pay.durationText(otMin)} · ${Pay.money(calc!.pay)}'
-                    : 'OT 0h00 · 18:00 起计',
+                    : 'OT 0h00 · ${Pay.pad2(c.settings.otStartMin ~/ 60)}:${Pay.pad2(c.settings.otStartMin % 60)}+',
                 style: TextStyle(
                   fontFamily: 'monospace',
                   fontSize: 10,
@@ -562,7 +584,7 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
           const SizedBox(height: 16),
-          _buildActionRow(context, p, c, today, rec, isRest),
+          _buildActionRow(context, p, tr, c, today, rec, isRest),
         ],
       ),
     );
@@ -571,6 +593,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildActionRow(
     BuildContext context,
     GlassPalette p,
+    S tr,
     AppController c,
     String today,
     WorkRecord? rec,
@@ -578,7 +601,7 @@ class _HomePageState extends State<HomePage> {
   ) {
     if (isRest) {
       return GlassSubButton(
-        label: '今天已休息 · 点此取消',
+        label: tr.btnCancelRest,
         icon: Icons.self_improvement_rounded,
         onTap: () => c.toggleRestDay(today),
       );
@@ -589,7 +612,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             flex: 3,
             child: GlassSubButton(
-              label: '今天已收工',
+              label: tr.btnDoneToday,
               icon: Icons.check_circle_outline_rounded,
               textColor: p.mintAccent,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
@@ -599,7 +622,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             flex: 1,
             child: GlassSubButton(
-              label: '修改',
+              label: tr.edit,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
             ),
           ),
@@ -612,7 +635,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             flex: 3,
             child: GlassGradientButton(
-              label: '开始上班打卡',
+              label: tr.btnClockIn,
               icon: Icons.play_arrow_rounded,
               onTap: () => c.punchInNow(),
             ),
@@ -621,7 +644,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             flex: 1,
             child: GlassSubButton(
-              label: '休息',
+              label: tr.rest,
               onTap: () => c.toggleRestDay(today),
             ),
           ),
@@ -633,16 +656,16 @@ class _HomePageState extends State<HomePage> {
         Expanded(
           flex: 3,
           child: GlassGradientButton(
-            label: '下班打卡收工',
+            label: tr.btnClockOut,
             icon: Icons.wb_twilight_rounded,
-            onTap: () => _showConfirmDialog(context, p, c),
+            onTap: () => _showConfirmDialog(context, p, tr, c),
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           flex: 1,
           child: GlassSubButton(
-            label: '休息',
+            label: tr.rest,
             onTap: () => c.toggleRestDay(today),
           ),
         ),
@@ -656,6 +679,7 @@ class _HomePageState extends State<HomePage> {
     RecordCalc? calc,
     Summary summary,
   ) {
+    final tr = S.of(context);
     final dedEnabled = c.settings.deduction.enabled;
     return Row(
       children: [
@@ -667,7 +691,7 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('今日加班费', style: TextStyle(fontSize: 11.5, color: p.inkSoft)),
+                Text(tr.todayOtPay, style: TextStyle(fontSize: 11.5, color: p.inkSoft)),
                 const SizedBox(height: 6),
                 Text(
                   Pay.money(calc?.pay ?? 0),
@@ -681,8 +705,10 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 3),
                 Text(
                   calc != null && calc.otMinutes > 0
-                      ? '有效加班 ${Pay.durationText(calc.otMinutes)}'
-                      : '每满 ${c.settings.otUnitMin} 分钟计',
+                      ? '${tr.validOt} ${Pay.durationText(calc.otMinutes)}'
+                      : (tr.en
+                          ? 'Per ${c.settings.otUnitMin}m block'
+                          : '每满 ${c.settings.otUnitMin} 分钟计'),
                   style: TextStyle(fontSize: 10.5, color: p.inkSoft),
                 ),
               ],
@@ -699,7 +725,7 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  dedEnabled ? '本月预计到手' : '本月预估应发',
+                  dedEnabled ? tr.monthNetEst : tr.monthGrossEst,
                   style: TextStyle(fontSize: 11.5, color: p.inkSoft),
                 ),
                 const SizedBox(height: 6),
@@ -718,7 +744,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  dedEnabled ? '已含东莞五险一金与个税' : '点击查看薪资明细',
+                  dedEnabled ? tr.includesDgTax : tr.tapForBreakdown,
                   style: TextStyle(fontSize: 10.5, color: p.inkSoft),
                 ),
               ],
@@ -735,6 +761,7 @@ class _HomePageState extends State<HomePage> {
     Summary summary,
     PaySettings s,
   ) {
+    final tr = S.of(context);
     return GlassCard(
       radius: 20,
       padding: const EdgeInsets.all(15),
@@ -743,18 +770,25 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HudSectionHeader(
-            title: '本月概览',
+            title: tr.monthOverview,
             code: summary.month,
             trailing: Icon(Icons.arrow_forward_ios_rounded, size: 13, color: p.inkSoft),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _miniItem(p, '出勤天数', '${summary.totals.days} 天', p.ink)),
               Expanded(
                 child: _miniItem(
                   p,
-                  '加班合计',
+                  tr.attendanceDays,
+                  tr.en ? '${summary.totals.days} d' : '${summary.totals.days} 天',
+                  p.ink,
+                ),
+              ),
+              Expanded(
+                child: _miniItem(
+                  p,
+                  tr.totalOt,
                   Pay.durationText(summary.totals.otMinutes),
                   p.otAccent,
                 ),
@@ -762,7 +796,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: _miniItem(
                   p,
-                  '加班时薪',
+                  tr.otHourlyRate,
                   '${Pay.money(Pay.hourlyRate(s))}/h',
                   p.primary,
                 ),
@@ -809,7 +843,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _showConfirmDialog(BuildContext context, GlassPalette p, AppController c) {
+  void _showConfirmDialog(
+      BuildContext context, GlassPalette p, S tr, AppController c) {
     final rec = c.todayRecord();
     if (rec == null) return;
     final hm = '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}';
@@ -843,7 +878,7 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '确认下班收工？',
+                tr.confirmClockOutTitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 18,
@@ -852,16 +887,16 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(height: 16),
-              _infoRow(p, '打卡区间（24H）', '${rec.inTime} → $hm'),
-              _infoRow(p, '今日工时', Pay.durationText(calc.minutes)),
-              _infoRow(p, '有效加班', Pay.durationText(calc.otMinutes)),
-              _infoRow(p, '今日加班费', Pay.money(calc.pay), highlight: true),
+              _infoRow(p, tr.punchSpan, '${rec.inTime} → $hm'),
+              _infoRow(p, tr.todayHours, Pay.durationText(calc.minutes)),
+              _infoRow(p, tr.validOt, Pay.durationText(calc.otMinutes)),
+              _infoRow(p, tr.todayOtPay, Pay.money(calc.pay), highlight: true),
               const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
                     child: GlassSubButton(
-                      label: '再等等',
+                      label: tr.waitABit,
                       height: 44,
                       onTap: () => Navigator.pop(ctx),
                     ),
@@ -870,7 +905,7 @@ class _HomePageState extends State<HomePage> {
                   Expanded(
                     flex: 2,
                     child: GlassGradientButton(
-                      label: '确认收工',
+                      label: tr.confirmClockOutBtn,
                       height: 44,
                       onTap: () {
                         Navigator.pop(ctx);

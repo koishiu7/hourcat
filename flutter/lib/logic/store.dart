@@ -27,6 +27,7 @@ class Store {
   static const String _weatherCacheKey = 'hourcat.weatherCache';
   static const String _themeModeKey = 'hourcat.themeMode';
   static const String _mascotModeKey = 'hourcat.mascotMode';
+  static const String _langModeKey = 'hourcat.langMode';
 
   /// 加载状态
   static Future<AppState> load() async {
@@ -173,5 +174,20 @@ class Store {
   static Future<void> saveMascotMode(String mode) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_mascotModeKey, mode);
+  }
+
+  /// 读取/写入语言模式（system / zh / en）
+  static Future<String> loadLangMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_langModeKey) ?? 'system';
+    } catch (_) {
+      return 'system';
+    }
+  }
+
+  static Future<void> saveLangMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_langModeKey, mode);
   }
 }

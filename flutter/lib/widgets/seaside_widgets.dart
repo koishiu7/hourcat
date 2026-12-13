@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
+import '../logic/i18n.dart';
 
 /// Z0 晴空 / 夜航玻璃舞台背景（渐变底 + 24px 工业坐标细网格 + 可选水纹字与背光）
 class GlassStageBackground extends StatelessWidget {
@@ -199,8 +200,8 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-/// 晴空蓝紫渐变主按钮（带轻按缩放反馈与柔和色光阴影）
-class GlassGradientButton extends StatefulWidget {
+/// 晴空蓝紫渐变主按钮（采用标准 Material InkWell，确保在滚动容器与底部弹层内 100% 稳定触发点击）
+class GlassGradientButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
@@ -217,61 +218,62 @@ class GlassGradientButton extends StatefulWidget {
   });
 
   @override
-  State<GlassGradientButton> createState() => _GlassGradientButtonState();
-}
-
-class _GlassGradientButtonState extends State<GlassGradientButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
-    final grad = widget.colors ?? p.ctaGradient;
+    final grad = colors ?? p.ctaGradient;
 
-    return GestureDetector(
-      onTapDown: widget.onTap == null ? null : (_) => setState(() => _pressed = true),
-      onTapUp: widget.onTap == null
-          ? null
-          : (_) {
-              setState(() => _pressed = false);
-              widget.onTap?.call();
-            },
-      onTapCancel: () => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        child: Container(
-          height: widget.height,
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: grad.first.withValues(alpha: p.isDark ? 0.35 : 0.28),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
           decoration: BoxDecoration(
             gradient: LinearGradient(colors: grad),
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: grad.first.withValues(alpha: p.isDark ? 0.35 : 0.28),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                Icon(widget.icon, size: 18, color: Colors.white),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                widget.label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(16),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 18, color: Colors.white),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -472,6 +474,7 @@ class MonthNavigator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final month = controller.state.month;
     final parts = month.split('-');
     final year = int.parse(parts[0]);
@@ -488,7 +491,7 @@ class MonthNavigator extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$year 年 $mon 月',
+                  tr.monthTitle(year, mon),
                   style: TextStyle(
                     fontSize: compact ? 15 : 17,
                     fontWeight: FontWeight.w800,
@@ -508,7 +511,7 @@ class MonthNavigator extends StatelessWidget {
                         border: Border.all(color: p.primary.withValues(alpha: 0.4)),
                       ),
                       child: Text(
-                        '回本月',
+                        tr.thisMonth,
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
@@ -562,7 +565,7 @@ Future<TimeOfDay?> show24HourTimePicker(
   );
 }
 
-/// 通用补记 / 编辑工时记录弹层（严格 24 小时制 + 玻璃风格适配浅/深主题）
+/// 通用补记 / 编辑工时记录弹层（严格 24 小时制 + 双语 + 校验提示 + 智能默认下班时间）
 Future<void> showRecordEditorSheet(
   BuildContext context,
   AppController controller, {
@@ -570,10 +573,19 @@ Future<void> showRecordEditorSheet(
   String? initialDate,
 }) {
   final p = GlassPalette.of(context);
-  final defaultDate = record?.date ?? initialDate ?? Pay.dateKey(DateTime.now());
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final now = DateTime.now();
+  final fallbackDate = controller.state.month == Pay.monthKey(now)
+      ? Pay.dateKey(now)
+      : '${controller.state.month}-01';
+  final defaultDate = record?.date ?? initialDate ?? fallbackDate;
+
   final dateCtrl = TextEditingController(text: defaultDate);
   final inCtrl = TextEditingController(text: record?.inTime ?? controller.settings.shiftAMIn);
-  final outCtrl = TextEditingController(text: record?.outTime ?? '');
+  // 新增补记时默认填标准下班时间，避免误存为 0 分钟未下班记录；编辑既有记录时保留原值
+  final outCtrl = TextEditingController(
+    text: record != null ? (record.outTime ?? '') : controller.settings.shiftPMOut,
+  );
   final breakCtrl = TextEditingController(
     text: '${record?.breakMin ?? Pay.shiftBreakMinutes(controller.settings)}',
   );
@@ -582,6 +594,7 @@ Future<void> showRecordEditorSheet(
   );
   final noteCtrl = TextEditingController(text: record?.note ?? '');
   var dayType = record?.dayType ?? CalendarData.typeOf(defaultDate);
+  String? errorMsg;
 
   return showModalBottomSheet(
     context: context,
@@ -595,16 +608,21 @@ Future<void> showRecordEditorSheet(
       return StatefulBuilder(
         builder: (ctx, setModalState) {
           final pal = GlassPalette.of(ctx);
+          final tr = S.of(ctx);
+          final normPreviewDate =
+              AppController.normalizeDateKey(dateCtrl.text) ?? defaultDate;
           final previewRec = WorkRecord(
             id: record?.id ?? 'preview',
-            date: dateCtrl.text.trim().isEmpty ? defaultDate : dateCtrl.text.trim(),
+            date: normPreviewDate,
             inTime: inCtrl.text.trim(),
             outTime: outCtrl.text.trim().isEmpty ? null : outCtrl.text.trim(),
             breakMin: int.tryParse(breakCtrl.text) ?? 0,
             otStartMin: Pay.toMinutes(otStartCtrl.text),
             dayType: dayType,
           );
-          final preview = previewRec.outTime != null
+          final preview = previewRec.outTime != null &&
+                  Pay.toMinutes(previewRec.inTime) != null &&
+                  Pay.toMinutes(previewRec.outTime) != null
               ? Pay.calcRecord(
                   previewRec,
                   controller.settings,
@@ -613,7 +631,7 @@ Future<void> showRecordEditorSheet(
               : null;
 
           Future<void> pickDate() async {
-            final init = DateTime.tryParse(dateCtrl.text.trim()) ?? DateTime.now();
+            final init = DateTime.tryParse(normPreviewDate) ?? DateTime.now();
             final picked = await showDatePicker(
               context: ctx,
               initialDate: init,
@@ -625,12 +643,13 @@ Future<void> showRecordEditorSheet(
               setModalState(() {
                 dateCtrl.text = dKey;
                 dayType = CalendarData.typeOf(dKey);
+                errorMsg = null;
               });
             }
           }
 
-          Future<void> pickTime(TextEditingController target) async {
-            final mins = Pay.toMinutes(target.text) ?? (18 * 60);
+          Future<void> pickTime(TextEditingController target, int fallbackMin) async {
+            final mins = Pay.toMinutes(target.text) ?? fallbackMin;
             final picked = await show24HourTimePicker(
               ctx,
               initialTime: TimeOfDay(hour: (mins ~/ 60) % 24, minute: mins % 60),
@@ -638,6 +657,7 @@ Future<void> showRecordEditorSheet(
             if (picked != null) {
               setModalState(() {
                 target.text = '${Pay.pad2(picked.hour)}:${Pay.pad2(picked.minute)}';
+                errorMsg = null;
               });
             }
           }
@@ -669,7 +689,7 @@ Future<void> showRecordEditorSheet(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        record == null ? '补记工时（24H）' : '修改工时记录',
+                        record == null ? tr.sheetAddTitle : tr.sheetEditTitle,
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -685,12 +705,12 @@ Future<void> showRecordEditorSheet(
                   const SizedBox(height: 6),
                   _editorField(
                     pal,
-                    '日期',
+                    tr.fieldDate,
                     dateCtrl,
                     hint: 'YYYY-MM-DD',
                     suffixIcon: Icons.calendar_today_outlined,
                     onSuffixTap: pickDate,
-                    onChanged: (_) => setModalState(() {}),
+                    onChanged: (_) => setModalState(() => errorMsg = null),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -698,24 +718,24 @@ Future<void> showRecordEditorSheet(
                       Expanded(
                         child: _editorField(
                           pal,
-                          '上班（24H）',
+                          tr.fieldClockIn,
                           inCtrl,
                           hint: '07:50',
                           suffixIcon: Icons.access_time_rounded,
-                          onSuffixTap: () => pickTime(inCtrl),
-                          onChanged: (_) => setModalState(() {}),
+                          onSuffixTap: () => pickTime(inCtrl, 7 * 60 + 50),
+                          onChanged: (_) => setModalState(() => errorMsg = null),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: _editorField(
                           pal,
-                          '下班（留空=进行中）',
+                          tr.fieldClockOut,
                           outCtrl,
                           hint: '21:00',
                           suffixIcon: Icons.access_time_rounded,
-                          onSuffixTap: () => pickTime(outCtrl),
-                          onChanged: (_) => setModalState(() {}),
+                          onSuffixTap: () => pickTime(outCtrl, 17 * 60 + 20),
+                          onChanged: (_) => setModalState(() => errorMsg = null),
                         ),
                       ),
                     ],
@@ -726,7 +746,7 @@ Future<void> showRecordEditorSheet(
                       Expanded(
                         child: _editorField(
                           pal,
-                          '休息（分钟）',
+                          tr.fieldBreak,
                           breakCtrl,
                           keyboardType: TextInputType.number,
                           onChanged: (_) => setModalState(() {}),
@@ -736,18 +756,18 @@ Future<void> showRecordEditorSheet(
                       Expanded(
                         child: _editorField(
                           pal,
-                          '加班起点（24H）',
+                          tr.fieldOtStart,
                           otStartCtrl,
                           hint: '18:00',
                           suffixIcon: Icons.schedule_rounded,
-                          onSuffixTap: () => pickTime(otStartCtrl),
+                          onSuffixTap: () => pickTime(otStartCtrl, 18 * 60),
                           onChanged: (_) => setModalState(() {}),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  _editorField(pal, '备注', noteCtrl, hint: '例如：加急出货、调休、请假 2 小时'),
+                  _editorField(pal, tr.fieldNote, noteCtrl, hint: tr.fieldNoteHint),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -755,39 +775,69 @@ Future<void> showRecordEditorSheet(
                     children: [
                       ActionChip(
                         avatar: Icon(Icons.schedule_rounded, size: 15, color: pal.primary),
-                        label: const Text('套用标准班次'),
+                        label: Text(tr.chipStandardShift),
                         onPressed: () => setModalState(() {
                           inCtrl.text = controller.settings.shiftAMIn;
                           outCtrl.text = controller.settings.shiftPMOut;
                           breakCtrl.text = '${Pay.shiftBreakMinutes(controller.settings)}';
+                          errorMsg = null;
                         }),
                       ),
                       ActionChip(
                         avatar: Icon(Icons.nights_stay_outlined, size: 15, color: pal.otAccent),
-                        label: const Text('加班到 21:00'),
+                        label: Text(tr.chipOt21),
                         onPressed: () => setModalState(() {
                           inCtrl.text = controller.settings.shiftAMIn;
                           outCtrl.text = '21:00';
                           breakCtrl.text = '${Pay.shiftBreakMinutes(controller.settings)}';
+                          errorMsg = null;
+                        }),
+                      ),
+                      ActionChip(
+                        avatar: Icon(Icons.clear_rounded, size: 15, color: pal.inkSoft),
+                        label: Text(tr.chipClearOut),
+                        onPressed: () => setModalState(() {
+                          outCtrl.text = '';
+                          errorMsg = null;
                         }),
                       ),
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('类型：', style: TextStyle(fontSize: 12.5, color: pal.inkSoft)),
-                      const SizedBox(width: 4),
-                      for (final t in DayType.values) ...[
+                      Text('${tr.fieldType}：',
+                          style: TextStyle(fontSize: 12.5, color: pal.inkSoft)),
+                      for (final t in DayType.values)
                         ChoiceChip(
-                          label: Text(t.label),
+                          label: Text(tr.dayTypeLabel(t)),
                           selected: dayType == t,
                           onSelected: (_) => setModalState(() => dayType = t),
                         ),
-                        const SizedBox(width: 8),
-                      ],
                     ],
                   ),
+                  if (errorMsg != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: pal.dangerAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: pal.dangerAccent.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        errorMsg!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: pal.dangerAccent,
+                        ),
+                      ),
+                    ),
+                  ],
                   if (preview != null && preview.minutes > 0) ...[
                     const SizedBox(height: 12),
                     Container(
@@ -801,7 +851,7 @@ Future<void> showRecordEditorSheet(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            '工时 ${Pay.durationText(preview.minutes)} · 加班 ${Pay.durationText(preview.otMinutes)}',
+                            '${tr.stripHours} ${Pay.durationText(preview.minutes)} · ${tr.stripOt} ${Pay.durationText(preview.otMinutes)}',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
@@ -826,7 +876,7 @@ Future<void> showRecordEditorSheet(
                     children: [
                       if (record != null) ...[
                         GlassSubButton(
-                          label: '删除',
+                          label: tr.delete,
                           icon: Icons.delete_outline_rounded,
                           textColor: pal.dangerAccent,
                           height: 46,
@@ -839,18 +889,35 @@ Future<void> showRecordEditorSheet(
                       ],
                       Expanded(
                         child: GlassGradientButton(
-                          label: '保存记录',
+                          label: tr.btnSaveRecord,
                           height: 46,
                           onTap: () {
-                            final date = dateCtrl.text.trim();
+                            final normDate = AppController.normalizeDateKey(dateCtrl.text);
+                            if (normDate == null) {
+                              setModalState(() => errorMsg = tr.errInvalidDate);
+                              return;
+                            }
                             final inT = inCtrl.text.trim();
                             final outT = outCtrl.text.trim();
-                            if (date.isEmpty || inT.isEmpty) return;
+                            if (Pay.toMinutes(inT) == null ||
+                                (outT.isNotEmpty && Pay.toMinutes(outT) == null)) {
+                              setModalState(() => errorMsg = tr.errInvalidTime);
+                              return;
+                            }
+                            final inMins = Pay.toMinutes(inT)!;
+                            final cleanIn =
+                                '${Pay.pad2(inMins ~/ 60)}:${Pay.pad2(inMins % 60)}';
+                            String? cleanOut;
+                            if (outT.isNotEmpty) {
+                              final outMins = Pay.toMinutes(outT)!;
+                              cleanOut =
+                                  '${Pay.pad2(outMins ~/ 60)}:${Pay.pad2(outMins % 60)}';
+                            }
                             controller.upsertRecord(WorkRecord(
                               id: record?.id ?? '${DateTime.now().millisecondsSinceEpoch}',
-                              date: date,
-                              inTime: inT,
-                              outTime: outT.isEmpty ? null : outT,
+                              date: normDate,
+                              inTime: cleanIn,
+                              outTime: cleanOut,
                               breakMin: int.tryParse(breakCtrl.text) ?? 0,
                               otStartMin: Pay.toMinutes(otStartCtrl.text),
                               dayType: dayType,
@@ -858,6 +925,9 @@ Future<void> showRecordEditorSheet(
                               auto: record?.auto ?? false,
                             ));
                             Navigator.pop(ctx);
+                            messenger?.showSnackBar(
+                              SnackBar(content: Text(tr.savedToast(normDate))),
+                            );
                           },
                         ),
                       ),

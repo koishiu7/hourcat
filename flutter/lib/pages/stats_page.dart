@@ -3,6 +3,7 @@ import '../theme.dart';
 import '../app_controller.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
+import '../logic/i18n.dart';
 import '../widgets/seaside_widgets.dart';
 import '../widgets/calendar_card.dart';
 import '../widgets/weather_card.dart';
@@ -22,6 +23,7 @@ class _StatsPageState extends State<StatsPage> {
   @override
   Widget build(BuildContext context) {
     final p = GlassPalette.of(context);
+    final tr = S.of(context);
     final c = widget.controller;
     final month = c.state.month;
     final summary = Pay.summarize(
@@ -56,7 +58,7 @@ class _StatsPageState extends State<StatsPage> {
                         ),
                       ),
                       Text(
-                        '薪资与统计',
+                        tr.statsTitle,
                         style: TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w900,
@@ -77,7 +79,7 @@ class _StatsPageState extends State<StatsPage> {
                           Icon(Icons.tune_rounded, size: 14, color: p.primary),
                           const SizedBox(width: 5),
                           Text(
-                            '东莞扣款设置',
+                            tr.dgDeductShortcut,
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
@@ -93,8 +95,7 @@ class _StatsPageState extends State<StatsPage> {
               const SizedBox(height: 12),
               MonthNavigator(controller: c),
               const SizedBox(height: 12),
-              // 顶部「预计到手实发」旗舰大卡（含东莞五险一金与个税折页）
-              _buildPayAndDeductionCard(p, c, summary),
+              _buildPayAndDeductionCard(p, tr, c, summary),
               const SizedBox(height: 12),
               HoursDistributionCard(summary: summary),
               const SizedBox(height: 12),
@@ -105,8 +106,9 @@ class _StatsPageState extends State<StatsPage> {
               WeatherCard(controller: c),
               const SizedBox(height: 12),
               Text(
-                '按 ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时 计加班；'
-                '东莞五险一金口径参考 2026 现行标准，结果仅供估算参考。',
+                tr.en
+                    ? 'OT rate: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · Dongguan 2026 standards for estimation only.'
+                    : '按 ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时 计加班；东莞五险一金口径参考 2026 现行标准，结果仅供估算参考。',
                 style: TextStyle(fontSize: 11, color: p.inkSoft, height: 1.5),
               ),
             ],
@@ -118,6 +120,7 @@ class _StatsPageState extends State<StatsPage> {
 
   Widget _buildPayAndDeductionCard(
     GlassPalette p,
+    S tr,
     AppController c,
     Summary summary,
   ) {
@@ -136,33 +139,40 @@ class _StatsPageState extends State<StatsPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    d.enabled ? 'NET PAY // 本月预计到手实发' : 'GROSS PAY // 本月预估税前应发',
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.inkSoft,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      d.enabled ? tr.netPayHero : tr.grossPayHero,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: p.inkSoft,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    Pay.money(d.enabled ? summary.netPay : summary.totalGross),
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                      color: d.enabled ? p.mintAccent : p.ink,
-                      height: 1.0,
-                      letterSpacing: -0.5,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        Pay.money(d.enabled ? summary.netPay : summary.totalGross),
+                        style: TextStyle(
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900,
+                          color: d.enabled ? p.mintAccent : p.ink,
+                          height: 1.0,
+                          letterSpacing: -0.5,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              if (d.enabled)
+              if (d.enabled) ...[
+                const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
                   decoration: BoxDecoration(
@@ -173,7 +183,7 @@ class _StatsPageState extends State<StatsPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('税前应发', style: TextStyle(fontSize: 10, color: p.inkSoft)),
+                      Text(tr.grossBadge, style: TextStyle(fontSize: 10, color: p.inkSoft)),
                       const SizedBox(height: 2),
                       Text(
                         Pay.money(summary.totalGross),
@@ -187,26 +197,27 @@ class _StatsPageState extends State<StatsPage> {
                     ],
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 14),
           Divider(height: 1, color: p.divider),
           const SizedBox(height: 10),
-          _payRow(p, '底薪（全月）', Pay.money(c.settings.baseSalary)),
-          _payRow(p, '平日加班 ${Pay.durationText(t.workdayOtMinutes)}', Pay.money(t.workdayPay)),
-          _payRow(p, '周末加班 ${Pay.durationText(t.weekendMinutes)}', Pay.money(t.weekendPay)),
-          _payRow(p, '节假日 ${Pay.durationText(t.holidayMinutes)}', Pay.money(t.holidayPay)),
+          _payRow(p, tr.baseSalaryRow, Pay.money(c.settings.baseSalary)),
+          _payRow(p, '${tr.weekdayOtRow} ${Pay.durationText(t.workdayOtMinutes)}', Pay.money(t.workdayPay)),
+          _payRow(p, '${tr.weekendOtRow} ${Pay.durationText(t.weekendMinutes)}', Pay.money(t.weekendPay)),
+          _payRow(p, '${tr.holidayOtRow} ${Pay.durationText(t.holidayMinutes)}', Pay.money(t.holidayPay)),
           if (d.monthlyAllowance > 0)
-            _payRow(p, '月度固定补贴', '+${Pay.money(d.monthlyAllowance)}', isGain: true),
+            _payRow(p, tr.allowanceRow, '+${Pay.money(d.monthlyAllowance)}', isGain: true),
           if (t.leaveMinutes > 0)
             _payRow(
               p,
-              '请假扣款 ${Pay.durationText(t.leaveMinutes)}',
+              '${tr.leaveDeductRow} ${Pay.durationText(t.leaveMinutes)}',
               '-${Pay.money(t.leaveDeduction)}',
               isDeduct: true,
             ),
           const SizedBox(height: 4),
-          _payRow(p, '应发小计', Pay.money(summary.totalGross), isTotal: !d.enabled),
+          _payRow(p, tr.grossSubtotal, Pay.money(summary.totalGross), isTotal: !d.enabled),
 
           if (d.enabled) ...[
             const SizedBox(height: 12),
@@ -229,7 +240,7 @@ class _StatsPageState extends State<StatsPage> {
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              '东莞五险一金与个税（${dedCfg.baseMode.label}）',
+                              '${tr.dgDeductTitle} (${tr.baseModeLabel(dedCfg.baseMode)})',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
@@ -267,47 +278,55 @@ class _StatsPageState extends State<StatsPage> {
                           if (dedCfg.enableSocialInsurance) ...[
                             _subDeductRow(
                               p,
-                              '养老保险 8%',
-                              '基数 ${d.pensionBase.round()}',
+                              tr.pensionLabel,
+                              '${tr.en ? 'Base' : '基数'} ${d.pensionBase.round()}',
                               '-${Pay.money(d.pension)}',
                             ),
                             _subDeductRow(
                               p,
-                              '医疗保险 ${(d.medicalRate * 100).toStringAsFixed(1)}%',
-                              '${dedCfg.medicalPlan == DongguanMedicalPlan.singlePool ? '单建' : '统账'} · 基数 ${d.medicalBase.round()}',
+                              '${tr.medicalLabel} ${(d.medicalRate * 100).toStringAsFixed(1)}%',
+                              '${tr.medicalPlanLabel(dedCfg.medicalPlan)} · ${tr.en ? 'Base' : '基数'} ${d.medicalBase.round()}',
                               '-${Pay.money(d.medical)}',
                             ),
                             _subDeductRow(
                               p,
-                              '失业保险 0.2%',
-                              '基数 ${d.unemploymentBase.round()}',
+                              tr.unempLabel,
+                              '${tr.en ? 'Base' : '基数'} ${d.unemploymentBase.round()}',
                               '-${Pay.money(d.unemployment)}',
                             ),
                           ],
                           if (dedCfg.enableHousingFund)
                             _subDeductRow(
                               p,
-                              '住房公积金 ${(d.housingFundRate * 100).round()}%',
-                              '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
+                              '${tr.housingFundLabel} ${(d.housingFundRate * 100).round()}%',
+                              tr.en
+                                  ? 'Base ${d.housingFundBase.round()} · Total credit ${Pay.money(d.housingFundMonthlyCredit)}'
+                                  : '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
                               '-${Pay.money(d.housingFund)}',
                             ),
                           if (dedCfg.enableIncomeTax)
                             _subDeductRow(
                               p,
-                              '个人所得税',
+                              tr.incomeTaxLabel,
                               d.incomeTax > 0
-                                  ? '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%'
+                                  ? (tr.en
+                                      ? 'Taxable ${d.taxableIncome.round()} · Rate ${(d.taxRate * 100).round()}%'
+                                      : '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%')
                                   : d.specialAdditionalDeduction > 0
-                                      ? '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）'
-                                      : '未达 5,000 起征点免税',
+                                      ? (tr.en
+                                          ? 'Tax-free (incl. special deduct ${d.specialAdditionalDeduction.round()})'
+                                          : '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）')
+                                      : (tr.en
+                                          ? 'Below 5,000 threshold (tax-free)'
+                                          : '未达 5,000 起征点免税'),
                               d.incomeTax > 0 ? '-${Pay.money(d.incomeTax)}' : '¥0.00',
                               muted: d.incomeTax == 0,
                             ),
                           if (d.otherDeduction > 0)
                             _subDeductRow(
                               p,
-                              '其他扣款',
-                              '水电 / 食堂等固定扣款',
+                              tr.otherDeductLabel,
+                              tr.otherDeductSub,
                               '-${Pay.money(d.otherDeduction)}',
                             ),
                         ],
@@ -322,7 +341,7 @@ class _StatsPageState extends State<StatsPage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '预计到手实发',
+                  tr.netPayTotal,
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
