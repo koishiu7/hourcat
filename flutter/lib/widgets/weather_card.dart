@@ -1,4 +1,4 @@
-/// 工时娘 · 升级版天气卡片（实况 + 5 日预报 + 通勤贴士 + 城市搜索选择弹窗）
+/// 工时娘 v3.0 · 玻璃风 5 日天气预报与城市搜索卡片
 library;
 
 import 'package:flutter/material.dart';
@@ -14,45 +14,45 @@ class WeatherCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
     final w = controller.weather;
 
-    return SeasideCard(
-      padding: const EdgeInsets.all(14),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(
+          HudSectionHeader(
             title: '通勤天气',
-            accent: AppColors.sky,
+            code: 'WEATHER',
+            accent: p.primary,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 InkWell(
                   onTap: () => showCityPickerSheet(context, controller),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: AppColors.paperTint,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.ink, width: 1.1),
+                      color: p.glassSubFill,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: p.glassBorder),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.location_on_outlined,
-                            size: 13, color: AppColors.sea),
+                        Icon(Icons.location_on_outlined, size: 13, color: p.primary),
                         const SizedBox(width: 3),
                         Text(
                           controller.city,
-                          style: const TextStyle(
-                            fontSize: 11,
+                          style: TextStyle(
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
+                            color: p.ink,
                           ),
                         ),
-                        const Icon(Icons.keyboard_arrow_down,
-                            size: 14, color: AppColors.inkSoft),
+                        Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: p.inkSoft),
                       ],
                     ),
                   ),
@@ -60,27 +60,30 @@ class WeatherCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 InkWell(
                   onTap: controller.weatherLoading ? null : controller.refreshWeather,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                   child: Container(
-                    padding: const EdgeInsets.all(5),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: AppColors.paperTint,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: AppColors.line),
+                      color: p.glassSubFill,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: p.glassBorder),
                     ),
                     child: controller.weatherLoading
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 14,
                             height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: p.primary,
+                            ),
                           )
-                        : const Icon(Icons.refresh, size: 15, color: AppColors.ink),
+                        : Icon(Icons.refresh_rounded, size: 15, color: p.ink),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (w == null && controller.weatherLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
@@ -89,22 +92,22 @@ class WeatherCard extends StatelessWidget {
           else if (w == null)
             InkWell(
               onTap: controller.refreshWeather,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.paperTint,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.line),
+                  color: p.glassSubFill,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.glassBorder),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.cloud_off, color: AppColors.inkSoft),
+                    Icon(Icons.cloud_off_rounded, color: p.inkSoft),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         controller.weatherError ?? '天气暂时获取不到，点按刷新重试',
-                        style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                        style: TextStyle(fontSize: 13, color: p.inkSoft),
                       ),
                     ),
                   ],
@@ -112,22 +115,21 @@ class WeatherCard extends StatelessWidget {
               ),
             )
           else ...[
-            // 主实况区
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 54,
-                  height: 54,
+                  width: 56,
+                  height: 56,
                   decoration: BoxDecoration(
-                    color: AppColors.paperTint,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.ink, width: 1.3),
+                    color: p.glassSubFill,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: p.glassBorder),
                   ),
                   child: Icon(
                     weatherIconData(w.iconKey),
                     size: 32,
-                    color: weatherIconColor(w.iconKey),
+                    color: weatherIconColor(w.iconKey, p),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -141,30 +143,31 @@ class WeatherCard extends StatelessWidget {
                         children: [
                           Text(
                             '${w.temp.round()}°',
-                            style: const TextStyle(
-                              fontSize: 32,
+                            style: TextStyle(
+                              fontSize: 34,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: p.ink,
                               height: 1.0,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             w.desc,
-                            style: const TextStyle(
-                              fontSize: 14,
+                            style: TextStyle(
+                              fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.ink,
+                              color: p.ink,
                             ),
                           ),
                           if (w.todayMin != null && w.todayMax != null) ...[
                             const SizedBox(width: 8),
                             Text(
                               '${w.todayMin!.round()}° / ${w.todayMax!.round()}°',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.inkSoft,
+                                color: p.inkSoft,
                               ),
                             ),
                           ],
@@ -175,56 +178,57 @@ class WeatherCard extends StatelessWidget {
                         '体感 ${w.feels.round()}° · 湿度 ${w.humidity}%'
                         '${w.wind != null ? ' · 风 ${w.wind!.toStringAsFixed(1)}km/h' : ''}'
                         '${w.todayPrecipProb != null ? ' · 降水 ${w.todayPrecipProb}%' : ''}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+                        style: TextStyle(fontSize: 11.5, color: p.inkSoft),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            // 通勤小贴士
+            const SizedBox(height: 12),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
-                color: AppColors.paperTint,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.line),
+                color: p.glassSubFill,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: p.glassBorder),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.tips_and_updates_outlined,
-                      size: 15, color: AppColors.coral),
-                  const SizedBox(width: 6),
+                  Icon(Icons.tips_and_updates_outlined, size: 15, color: p.otAccent),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       w.commuteTip,
-                      style: const TextStyle(
-                        fontSize: 11.5,
+                      style: TextStyle(
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
+                        color: p.ink,
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-            // 未来 5 日预报条
             if (w.daily.isNotEmpty) ...[
               const SizedBox(height: 12),
               Row(
                 children: List.generate(w.daily.length.clamp(0, 5), (idx) {
                   final day = w.daily[idx];
+                  final isFirst = idx == 0;
                   return Expanded(
                     child: Container(
-                      margin: EdgeInsets.only(right: idx == w.daily.length - 1 ? 0 : 4),
-                      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 3),
+                      margin: EdgeInsets.only(right: idx == w.daily.length - 1 ? 0 : 5),
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
                       decoration: BoxDecoration(
-                        color: idx == 0 ? AppColors.weekendBg : AppColors.paperTint,
-                        borderRadius: BorderRadius.circular(8),
+                        color: isFirst
+                            ? p.primary.withValues(alpha: p.isDark ? 0.22 : 0.14)
+                            : p.glassSubFill,
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: idx == 0 ? AppColors.sea : AppColors.line,
-                          width: idx == 0 ? 1.2 : 0.9,
+                          color: isFirst
+                              ? p.primary.withValues(alpha: 0.5)
+                              : p.glassBorder,
                         ),
                       ),
                       child: Column(
@@ -234,38 +238,35 @@ class WeatherCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: idx == 0 ? AppColors.seaDeep : AppColors.inkSoft,
+                              color: isFirst ? p.primary : p.inkSoft,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 5),
                           Icon(
                             weatherIconData(day.iconKey),
                             size: 18,
-                            color: weatherIconColor(day.iconKey),
+                            color: weatherIconColor(day.iconKey, p),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
                             '${day.tempMax.round()}°',
-                            style: const TextStyle(
-                              fontSize: 11,
+                            style: TextStyle(
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: p.ink,
                             ),
                           ),
                           Text(
                             '${day.tempMin.round()}°',
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: AppColors.inkSoft,
-                            ),
+                            style: TextStyle(fontSize: 10, color: p.inkSoft),
                           ),
                           if (day.precipProb >= 20)
                             Text(
                               '${day.precipProb}%',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 9,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.sea,
+                                color: p.primary,
                               ),
                             ),
                         ],
@@ -281,11 +282,11 @@ class WeatherCard extends StatelessWidget {
               children: [
                 Text(
                   w.fromCache ? '离线缓存数据' : 'Open-Meteo 实时更新',
-                  style: const TextStyle(fontSize: 10, color: AppColors.inkSoft),
+                  style: TextStyle(fontSize: 10, color: p.inkSoft),
                 ),
                 Text(
                   '更新于 ${Pay.pad2(w.updatedAt.hour)}:${Pay.pad2(w.updatedAt.minute)}',
-                  style: const TextStyle(fontSize: 10, color: AppColors.inkSoft),
+                  style: TextStyle(fontSize: 10, color: p.inkSoft),
                 ),
               ],
             ),
@@ -324,23 +325,24 @@ IconData weatherIconData(String key) {
   }
 }
 
-Color weatherIconColor(String key) {
+Color weatherIconColor(String key, GlassPalette p) {
   switch (key) {
     case 'sun':
-      return AppColors.coral;
+      return p.goldAccent;
     case 'rain':
-      return AppColors.sea;
+      return p.primary;
     case 'storm':
-      return AppColors.ink;
+      return p.secondary;
     case 'snow':
-      return AppColors.sky;
+      return p.primary;
     default:
-      return AppColors.sea;
+      return p.primary;
   }
 }
 
-/// 城市选择与在线搜索弹窗
+/// 城市选择与在线搜索弹窗（支持浅/深主题）
 Future<void> showCityPickerSheet(BuildContext context, AppController controller) {
+  final pal = GlassPalette.of(context);
   final searchCtrl = TextEditingController();
   List<CityInfo> remoteResults = [];
   bool searching = false;
@@ -349,14 +351,15 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      side: BorderSide(color: AppColors.ink, width: 1.6),
+    backgroundColor: pal.sheetBg,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      side: BorderSide(color: pal.glassBorder),
     ),
     builder: (ctx) {
       return StatefulBuilder(
         builder: (ctx, setModalState) {
+          final p = GlassPalette.of(ctx);
           Future<void> doSearch() async {
             final q = searchCtrl.text.trim();
             if (q.isEmpty) return;
@@ -399,16 +402,16 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         '切换天气城市',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
+                          color: p.ink,
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.close, color: AppColors.ink),
+                        icon: Icon(Icons.close_rounded, color: p.inkSoft),
                         onPressed: () => Navigator.pop(ctx),
                       ),
                     ],
@@ -420,49 +423,38 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                         child: TextField(
                           controller: searchCtrl,
                           textInputAction: TextInputAction.search,
+                          style: TextStyle(color: p.ink, fontSize: 14),
                           onSubmitted: (_) => doSearch(),
                           decoration: const InputDecoration(
                             hintText: '搜索任意城市或区县（如：常平、顺德、苏州）',
-                            prefixIcon: Icon(Icons.search, size: 18),
+                            prefixIcon: Icon(Icons.search_rounded, size: 18),
                             isDense: true,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: searching ? null : doSearch,
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 11),
+                      SizedBox(
+                        width: 72,
+                        child: GlassGradientButton(
+                          label: searching ? '...' : '搜索',
+                          height: 44,
+                          onTap: searching ? null : doSearch,
                         ),
-                        child: searching
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('搜索'),
                       ),
                     ],
                   ),
                   if (searchHint != null) ...[
                     const SizedBox(height: 8),
-                    Text(
-                      searchHint!,
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
-                    ),
+                    Text(searchHint!, style: TextStyle(fontSize: 12, color: p.inkSoft)),
                   ],
                   if (remoteResults.isNotEmpty) ...[
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       '搜索结果',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.inkSoft,
+                        color: p.inkSoft,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -470,18 +462,14 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                       ListTile(
                         dense: true,
                         contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                        leading: const Icon(Icons.place_outlined,
-                            size: 18, color: AppColors.sea),
+                        leading: Icon(Icons.place_outlined, size: 18, color: p.primary),
                         title: Text(
                           item.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.w700, color: p.ink),
                         ),
                         subtitle: item.region.isNotEmpty
                             ? Text(item.region,
-                                style: const TextStyle(fontSize: 11))
+                                style: TextStyle(fontSize: 11, color: p.inkSoft))
                             : null,
                         onTap: () {
                           Navigator.pop(ctx);
@@ -490,12 +478,12 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                       ),
                   ],
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     '东莞常用镇街',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.inkSoft,
+                      color: p.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -515,12 +503,12 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     '珠三角与全国城市',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.inkSoft,
+                      color: p.inkSoft,
                     ),
                   ),
                   const SizedBox(height: 8),

@@ -25,6 +25,8 @@ class Store {
   static const String _cityKey = 'hourcat.city';
   static const String _cityObjKey = 'hourcat.cityObj';
   static const String _weatherCacheKey = 'hourcat.weatherCache';
+  static const String _themeModeKey = 'hourcat.themeMode';
+  static const String _mascotModeKey = 'hourcat.mascotMode';
 
   /// 加载状态
   static Future<AppState> load() async {
@@ -141,5 +143,35 @@ class Store {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_weatherCacheKey, jsonEncode(weather.toCacheJson()));
     } catch (_) {}
+  }
+
+  /// 读取/写入外观主题模式（system / light / dark）
+  static Future<String> loadThemeMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_themeModeKey) ?? 'system';
+    } catch (_) {
+      return 'system';
+    }
+  }
+
+  static Future<void> saveThemeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModeKey, mode);
+  }
+
+  /// 读取/写入首页立绘模式（endfield / classic / minimal）
+  static Future<String> loadMascotMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_mascotModeKey) ?? 'endfield';
+    } catch (_) {
+      return 'endfield';
+    }
+  }
+
+  static Future<void> saveMascotMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_mascotModeKey, mode);
   }
 }

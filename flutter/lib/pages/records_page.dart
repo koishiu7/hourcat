@@ -12,6 +12,7 @@ class RecordsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
     final c = controller;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
@@ -25,8 +26,9 @@ class RecordsPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: SeasideBackground(
+      body: GlassStageBackground(
         child: SafeArea(
+          bottom: false,
           child: Column(
             children: [
               Padding(
@@ -34,20 +36,34 @@ class RecordsPage extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      '工时记录',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.ink,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'SHIFT LOGS // 24H',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: p.inkSoft,
+                          ),
+                        ),
+                        Text(
+                          '工时记录',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                            color: p.ink,
+                          ),
+                        ),
+                      ],
                     ),
                     SizedBox(
                       width: 96,
-                      child: SeasideButton(
+                      child: GlassGradientButton(
                         label: '补记',
-                        icon: Icons.add,
-                        height: 36,
+                        icon: Icons.add_rounded,
+                        height: 38,
                         onTap: () => showRecordEditorSheet(context, c),
                       ),
                     ),
@@ -59,19 +75,18 @@ class RecordsPage extends StatelessWidget {
                 child: MonthNavigator(controller: c),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                child: _buildMonthStrip(summary),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                child: _buildMonthStrip(p, summary),
               ),
               Expanded(
                 child: monthRecords.isEmpty
-                    ? _buildEmpty(context, c)
+                    ? _buildEmpty(context, p, c)
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 110),
                         itemCount: monthRecords.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 10),
-                        itemBuilder: (context, i) {
-                          return _buildRecordCard(context, c, monthRecords[i]);
-                        },
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, i) =>
+                            _buildRecordCard(context, p, c, monthRecords[i]),
                       ),
               ),
             ],
@@ -81,36 +96,33 @@ class RecordsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildMonthStrip(Summary summary) {
+  Widget _buildMonthStrip(GlassPalette p, Summary summary) {
     final t = summary.totals;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.ink, width: 1.4),
-      ),
+    return GlassCard(
+      radius: 18,
+      blur: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _stripItem('出勤', '${t.days} 天'),
-          _stripItem('总工时', Pay.durationText(t.minutes)),
-          _stripItem('加班', Pay.durationText(t.otMinutes), accent: AppColors.coral),
-          _stripItem('加班费', Pay.money(t.pay), accent: AppColors.seaDeep),
+          _stripItem(p, '出勤', '${t.days} 天', p.ink),
+          _stripItem(p, '总工时', Pay.durationText(t.minutes), p.ink),
+          _stripItem(p, '加班', Pay.durationText(t.otMinutes), p.otAccent),
+          _stripItem(p, '加班费', Pay.money(t.pay), p.primary),
         ],
       ),
     );
   }
 
-  Widget _stripItem(String label, String value, {Color accent = AppColors.ink}) {
+  Widget _stripItem(GlassPalette p, String label, String value, Color accent) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: AppColors.inkSoft)),
-        const SizedBox(height: 2),
+        Text(label, style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
+        const SizedBox(height: 3),
         Text(
           value,
           style: TextStyle(
-            fontSize: 13,
+            fontSize: 13.5,
             fontWeight: FontWeight.w800,
             color: accent,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -120,35 +132,35 @@ class RecordsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildEmpty(BuildContext context, AppController c) {
+  Widget _buildEmpty(BuildContext context, GlassPalette p, AppController c) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: SeasideCard(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+        child: GlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 30),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.wb_sunny_outlined, size: 46, color: AppColors.sea),
+              Icon(Icons.schedule_outlined, size: 44, color: p.primary),
               const SizedBox(height: 10),
-              const Text(
-                '这个月还没有工时记录',
+              Text(
+                '本月还没有工时记录',
                 style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.ink,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: p.ink,
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
-                '工作日到点会自动开始计时，也可以点下方手动补记',
+              Text(
+                '工作日到点会自动开始计时，也可随时手动补记',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                style: TextStyle(fontSize: 12, color: p.inkSoft),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SizedBox(
-                width: 160,
-                child: SeasideButton(
+                width: 164,
+                child: GlassGradientButton(
                   label: '补记一笔',
                   icon: Icons.edit_calendar_outlined,
                   height: 42,
@@ -162,192 +174,173 @@ class RecordsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildRecordCard(BuildContext context, AppController c, WorkRecord rec) {
+  Widget _buildRecordCard(
+    BuildContext context,
+    GlassPalette p,
+    AppController c,
+    WorkRecord rec,
+  ) {
     final calc = Pay.calcRecord(rec, c.settings, dayTypeResolver: CalendarData.typeOf);
     final d = DateTime.parse(rec.date);
     final lunar = Lunar.lunarText(d.year, d.month, d.day);
     const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     final stdMin = Pay.shiftDuration(c.settings);
-    final leaveMin = (rec.outTime != null && calc.type == DayType.workday && calc.normalMinutes < stdMin)
-        ? stdMin - calc.normalMinutes
-        : 0;
+    final leaveMin =
+        (rec.outTime != null && calc.type == DayType.workday && calc.normalMinutes < stdMin)
+            ? stdMin - calc.normalMinutes
+            : 0;
 
-    Color stripeColor;
-    Color dateBg;
+    Color accentColor;
     switch (calc.type) {
       case DayType.weekend:
-        stripeColor = AppColors.sky;
-        dateBg = AppColors.weekendBg;
+        accentColor = p.secondary;
         break;
       case DayType.holiday:
-        stripeColor = AppColors.coral;
-        dateBg = AppColors.holidayBg;
+        accentColor = p.otAccent;
         break;
       default:
-        stripeColor = AppColors.sea;
-        dateBg = AppColors.paperTint;
+        accentColor = p.primary;
     }
 
-    return SeasideCard(
-      padding: EdgeInsets.zero,
-      shadowOffset: 2.5,
+    return GlassCard(
+      radius: 18,
+      blur: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: () => showRecordEditorSheet(context, c, record: rec),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 左侧类型色条
-            Container(width: 5, color: stripeColor),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                child: Row(
+      child: Row(
+        children: [
+          Container(
+            width: 3.5,
+            height: 44,
+            decoration: BoxDecoration(
+              color: accentColor,
+              borderRadius: BorderRadius.circular(99),
+              boxShadow: [
+                BoxShadow(color: accentColor.withValues(alpha: 0.45), blurRadius: 6),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 46,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(
+              color: accentColor.withValues(alpha: p.isDark ? 0.16 : 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: accentColor.withValues(alpha: 0.30)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${d.day}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: p.ink,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '周${weekdays[d.weekday - 1]}',
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.inkSoft,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rec.outTime != null
+                      ? '${rec.inTime} → ${rec.outTime}'
+                      : '${rec.inTime} 上班中',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.ink,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    // 日期块
-                    Container(
-                      width: 48,
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      decoration: BoxDecoration(
-                        color: dateBg,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.ink, width: 1.1),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '${d.day}',
-                            style: const TextStyle(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              color: AppColors.ink,
-                              height: 1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '周${weekdays[d.weekday - 1]}',
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.inkSoft,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // 中间信息
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            rec.outTime != null
-                                ? '${rec.inTime} → ${rec.outTime}'
-                                : '${rec.inTime} 上班中',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              _pill(calc.typeLabel, stripeColor),
-                              if (rec.auto) _pill('自动', AppColors.inkSoft),
-                              if (leaveMin > 0)
-                                _pill('缺勤 ${Pay.durationText(leaveMin)}', AppColors.danger),
-                              Text(
-                                lunar.displayLabel,
-                                style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: AppColors.inkSoft,
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (rec.note.isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              rec.note,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.inkSoft,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // 右侧加班费与工时
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          calc.otMinutes > 0 ? Pay.money(calc.pay) : '正常',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            color: calc.otMinutes > 0 ? AppColors.coral : AppColors.sea,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          rec.outTime != null
-                              ? '工时 ${Pay.durationText(calc.minutes)}'
-                              : '计时中',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.inkSoft,
-                          ),
-                        ),
-                        if (calc.otMinutes > 0)
-                          Text(
-                            '加班 ${Pay.durationText(calc.otMinutes)}',
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.coral,
-                            ),
-                          ),
-                      ],
+                    _pill(calc.typeLabel, accentColor),
+                    if (rec.auto) _pill('自动', p.inkSoft),
+                    if (leaveMin > 0)
+                      _pill('缺勤 ${Pay.durationText(leaveMin)}', p.dangerAccent),
+                    Text(
+                      lunar.displayLabel,
+                      style: TextStyle(fontSize: 10.5, color: p.inkSoft),
                     ),
                   ],
                 ),
-              ),
+                if (rec.note.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    rec.note,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, color: p.inkSoft),
+                  ),
+                ],
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                calc.otMinutes > 0 ? Pay.money(calc.pay) : '正常',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  color: calc.otMinutes > 0 ? p.otAccent : p.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                rec.outTime != null ? '工时 ${Pay.durationText(calc.minutes)}' : '计时中',
+                style: TextStyle(fontSize: 11, color: p.inkSoft),
+              ),
+              if (calc.otMinutes > 0)
+                Text(
+                  '加班 ${Pay.durationText(calc.otMinutes)}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: p.otAccent,
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _pill(String text, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(5),
       ),
       child: Text(
         text,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
       ),
     );
   }

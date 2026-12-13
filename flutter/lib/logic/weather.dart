@@ -300,19 +300,32 @@ CityInfo cityCoords(String name) {
   return cities.first;
 }
 
-/// 获取实况 + 未来 5 天天气预报
+/// 获取实况 + 未来 5 天天气预报（含自动重试一次，提升移动网络稳定性）
 Future<Weather> fetchWeatherByCity(CityInfo c) async {
   final url =
       'https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}'
       '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m'
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
       '&forecast_days=5&timezone=auto';
-  final resp = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
-  if (resp.statusCode != 200) {
-    throw Exception('http ${resp.statusCode}');
+  Object? lastErr;
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      final resp = await http
+          .get(Uri.parse(url), headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 12));
+      if (resp.statusCode != 200) {
+        throw Exception('http ${resp.statusCode}');
+      }
+      final json = jsonDecode(resp.body) as Map<String, dynamic>;
+      return Weather.fromOpenMeteoJson(json, c.name);
+    } catch (e) {
+      lastErr = e;
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
   }
-  final json = jsonDecode(resp.body) as Map<String, dynamic>;
-  return Weather.fromOpenMeteoJson(json, c.name);
+  throw lastErr ?? Exception('weather fetch failed');
 }
 
 /// 兼容旧签名

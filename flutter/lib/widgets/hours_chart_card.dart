@@ -1,4 +1,4 @@
-/// 工时娘 · 工时分布 4 格卡 & 每日工时堆叠柱状图（还原 v1.4 经典图表体验）
+/// 工时娘 v3.0 · 玻璃风工时分布 4 格卡 & 每日堆叠柱状图
 library;
 
 import 'package:flutter/material.dart';
@@ -12,33 +12,37 @@ class HoursDistributionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
     final t = summary.totals;
-    return SeasideCard(
-      padding: const EdgeInsets.all(14),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeader(title: '工时分布'),
+          const HudSectionHeader(title: '工时分布', code: 'HOURS'),
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _statBox('总工时', Pay.durationText(t.minutes))),
-              const SizedBox(width: 8),
+              Expanded(child: _statBox(p, '总工时', Pay.durationText(t.minutes), p.ink)),
+              const SizedBox(width: 10),
               Expanded(
                 child: _statBox(
+                  p,
                   '加班合计',
                   Pay.durationText(t.otMinutes),
-                  accent: t.otMinutes > 0 ? AppColors.coral : AppColors.ink,
+                  t.otMinutes > 0 ? p.otAccent : p.ink,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _statBox('周末工时', Pay.durationText(t.weekendMinutes))),
-              const SizedBox(width: 8),
-              Expanded(child: _statBox('出勤天数', '${t.days} 天')),
+              Expanded(
+                child: _statBox(p, '周末工时', Pay.durationText(t.weekendMinutes), p.secondary),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: _statBox(p, '出勤天数', '${t.days} 天', p.primary)),
             ],
           ),
         ],
@@ -46,21 +50,18 @@ class HoursDistributionCard extends StatelessWidget {
     );
   }
 
-  Widget _statBox(String label, String value, {Color accent = AppColors.ink}) {
+  Widget _statBox(GlassPalette p, String label, String value, Color accent) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
       decoration: BoxDecoration(
-        color: AppColors.paperTint,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.line),
+        color: p.glassSubFill,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.glassBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
-          ),
+          Text(label, style: TextStyle(fontSize: 11, color: p.inkSoft)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -83,9 +84,10 @@ class DailyHoursChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = summary.month.split('-');
-    final year = int.parse(p[0]);
-    final mon = int.parse(p[1]);
+    final p = GlassPalette.of(context);
+    final parts = summary.month.split('-');
+    final year = int.parse(parts[0]);
+    final mon = int.parse(parts[1]);
     final daysInMonth = DateTime(year, mon + 1, 0).day;
 
     final byDay = <int, RecordCalc>{};
@@ -96,37 +98,40 @@ class DailyHoursChartCard extends StatelessWidget {
       }
     }
 
-    return SeasideCard(
-      padding: const EdgeInsets.all(14),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(
+          HudSectionHeader(
             title: '每日工时',
+            code: 'TIMELINE',
+            accent: p.secondary,
             trailing: Text(
-              '单位：小时',
-              style: const TextStyle(fontSize: 10, color: AppColors.inkSoft),
+              '虚线 = 8h 基准',
+              style: TextStyle(fontSize: 10, color: p.inkSoft),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           SizedBox(
-            height: 132,
+            height: 136,
             child: CustomPaint(
               painter: _DailyBarsPainter(
                 daysInMonth: daysInMonth,
                 byDay: byDay,
+                palette: p,
               ),
-              size: const Size(double.infinity, 132),
+              size: const Size(double.infinity, 136),
             ),
           ),
-          const SizedBox(height: 8),
-          const Wrap(
+          const SizedBox(height: 10),
+          Wrap(
             spacing: 14,
             children: [
-              _BarLegend(AppColors.sea, '正常'),
-              _BarLegend(AppColors.coral, '平日加班'),
-              _BarLegend(AppColors.sky, '周末'),
-              _BarLegend(AppColors.gold, '节假日'),
+              _BarLegend(p.primary, '正常', p),
+              _BarLegend(p.otAccent, '平日加班', p),
+              _BarLegend(p.secondary, '周末', p),
+              _BarLegend(p.goldAccent, '节假日', p),
             ],
           ),
         ],
@@ -138,8 +143,13 @@ class DailyHoursChartCard extends StatelessWidget {
 class _DailyBarsPainter extends CustomPainter {
   final int daysInMonth;
   final Map<int, RecordCalc> byDay;
+  final GlassPalette palette;
 
-  _DailyBarsPainter({required this.daysInMonth, required this.byDay});
+  _DailyBarsPainter({
+    required this.daysInMonth,
+    required this.byDay,
+    required this.palette,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -151,24 +161,25 @@ class _DailyBarsPainter extends CustomPainter {
       if (h > maxHours) maxHours = h;
     }
 
-    // 8h 基准参考虚线
     final refY = 6 + chartH * (1 - (8.0 / maxHours).clamp(0.0, 1.0));
     final refPaint = Paint()
-      ..color = AppColors.line
+      ..color = palette.divider
       ..strokeWidth = 1;
     for (double x = 0; x < size.width; x += 6) {
       canvas.drawLine(Offset(x, refY), Offset(x + 3, refY), refPaint);
     }
 
-    // 底部轴线
-    final axisPaint = Paint()
-      ..color = AppColors.ink
-      ..strokeWidth = 1.3;
     final axisY = 6 + chartH;
-    canvas.drawLine(Offset(0, axisY), Offset(size.width, axisY), axisPaint);
+    canvas.drawLine(
+      Offset(0, axisY),
+      Offset(size.width, axisY),
+      Paint()
+        ..color = palette.divider
+        ..strokeWidth = 1.1,
+    );
 
     final slotW = size.width / daysInMonth;
-    final barW = (slotW * 0.68).clamp(3.0, 12.0);
+    final barW = (slotW * 0.64).clamp(3.0, 11.0);
 
     for (int day = 1; day <= daysInMonth; day++) {
       final xCenter = (day - 0.5) * slotW;
@@ -180,47 +191,45 @@ class _DailyBarsPainter extends CustomPainter {
         if (calc.type == DayType.workday) {
           final otH = (calc.otMinutes / 60.0 / maxHours) * chartH;
           final normalH = (totalH - otH).clamp(0.0, chartH);
-          // 底部放加班珊瑚橙，上方放正常海水蓝（直观突出加班段）
           if (otH > 0) {
             canvas.drawRRect(
               RRect.fromRectAndCorners(
                 Rect.fromLTWH(left, axisY - otH, barW, otH),
-                topLeft: normalH == 0 ? const Radius.circular(2) : Radius.zero,
-                topRight: normalH == 0 ? const Radius.circular(2) : Radius.zero,
+                topLeft: normalH == 0 ? const Radius.circular(3) : Radius.zero,
+                topRight: normalH == 0 ? const Radius.circular(3) : Radius.zero,
               ),
-              Paint()..color = AppColors.coral,
+              Paint()..color = palette.otAccent,
             );
           }
           if (normalH > 0) {
             canvas.drawRRect(
               RRect.fromRectAndCorners(
                 Rect.fromLTWH(left, axisY - otH - normalH, barW, normalH),
-                topLeft: const Radius.circular(2),
-                topRight: const Radius.circular(2),
+                topLeft: const Radius.circular(3),
+                topRight: const Radius.circular(3),
               ),
-              Paint()..color = AppColors.sea,
+              Paint()..color = palette.primary,
             );
           }
         } else {
           final barColor =
-              calc.type == DayType.holiday ? AppColors.gold : AppColors.sky;
+              calc.type == DayType.holiday ? palette.goldAccent : palette.secondary;
           canvas.drawRRect(
             RRect.fromRectAndCorners(
               Rect.fromLTWH(left, axisY - totalH, barW, totalH),
-              topLeft: const Radius.circular(2),
-              topRight: const Radius.circular(2),
+              topLeft: const Radius.circular(3),
+              topRight: const Radius.circular(3),
             ),
             Paint()..color = barColor,
           );
         }
       } else {
-        // 无记录日浅短横线
         canvas.drawLine(
           Offset(left + 1, axisY - 2),
           Offset(left + barW - 1, axisY - 2),
           Paint()
-            ..color = AppColors.line
-            ..strokeWidth = 1.5,
+            ..color = palette.divider
+            ..strokeWidth = 1.4,
         );
       }
 
@@ -228,7 +237,7 @@ class _DailyBarsPainter extends CustomPainter {
         final tp = TextPainter(
           text: TextSpan(
             text: '$day',
-            style: const TextStyle(fontSize: 9.5, color: AppColors.inkSoft),
+            style: TextStyle(fontSize: 9.5, color: palette.inkSoft),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -239,13 +248,16 @@ class _DailyBarsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DailyBarsPainter oldDelegate) =>
-      oldDelegate.daysInMonth != daysInMonth || oldDelegate.byDay != byDay;
+      oldDelegate.daysInMonth != daysInMonth ||
+      oldDelegate.byDay != byDay ||
+      oldDelegate.palette.isDark != palette.isDark;
 }
 
 class _BarLegend extends StatelessWidget {
   final Color color;
   final String label;
-  const _BarLegend(this.color, this.label);
+  final GlassPalette palette;
+  const _BarLegend(this.color, this.label, this.palette);
 
   @override
   Widget build(BuildContext context) {
@@ -253,16 +265,15 @@ class _BarLegend extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 9,
-          height: 9,
+          width: 8,
+          height: 8,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(2),
-            border: Border.all(color: AppColors.ink, width: 0.9),
+            borderRadius: BorderRadius.circular(3),
           ),
         ),
-        const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 10.5, color: AppColors.inkSoft)),
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(fontSize: 10.5, color: palette.inkSoft)),
       ],
     );
   }

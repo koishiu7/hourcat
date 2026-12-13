@@ -1,5 +1,4 @@
-/// 工时娘 · 互动式完整农历月历组件
-/// 支持月份切换、节日/节气优先展示、工时微标、点击日期查看农历/节假日详情并快捷补记或标记休息。
+/// 工时娘 v3.0 · 玻璃风互动式农历月历组件
 library;
 
 import 'package:flutter/material.dart';
@@ -16,12 +15,13 @@ class CalendarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = GlassPalette.of(context);
     final month = controller.state.month;
-    final p = month.split('-');
-    final year = int.parse(p[0]);
-    final mon = int.parse(p[1]);
+    final parts = month.split('-');
+    final year = int.parse(parts[0]);
+    final mon = int.parse(parts[1]);
     final first = DateTime(year, mon, 1);
-    final startDow = first.weekday; // 1=周一..7=周日
+    final startDow = first.weekday;
     final daysInMonth = DateTime(year, mon + 1, 0).day;
     final today = Pay.dateKey(DateTime.now());
 
@@ -32,22 +32,22 @@ class CalendarCard extends StatelessWidget {
 
     const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
-    return SeasideCard(
-      padding: const EdgeInsets.all(14),
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SectionHeader(
+          HudSectionHeader(
             title: '农历月历',
+            code: 'CALENDAR',
             trailing: Text(
               '点按日期查看/补记',
-              style: const TextStyle(fontSize: 10, color: AppColors.inkSoft),
+              style: TextStyle(fontSize: 10.5, color: p.inkSoft),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           MonthNavigator(controller: controller, compact: true),
-          const SizedBox(height: 10),
-          // 星期表头
+          const SizedBox(height: 12),
           Row(
             children: List.generate(7, (idx) {
               final isWknd = idx >= 5;
@@ -58,7 +58,7 @@ class CalendarCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: isWknd ? AppColors.sea : AppColors.inkSoft,
+                      color: isWknd ? p.primary : p.inkSoft,
                     ),
                   ),
                 ),
@@ -66,7 +66,6 @@ class CalendarCard extends StatelessWidget {
             }),
           ),
           const SizedBox(height: 6),
-          // 日历网格
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -91,46 +90,46 @@ class CalendarCard extends StatelessWidget {
                       dayTypeResolver: CalendarData.typeOf)
                   : null;
 
-              Color bg = AppColors.paperTint;
-              Color numColor = AppColors.ink;
+              Color bg = p.glassSubFill;
+              Color numColor = p.ink;
               final badge = CalendarData.badgeOf(dateStr);
               Color badgeColor = Colors.transparent;
 
               if (type == DayType.holiday) {
-                bg = AppColors.holidayBg;
-                numColor = AppColors.coral;
+                bg = p.holidayFill;
+                numColor = p.otAccent;
                 badgeColor = CalendarData.isStatutoryTriplePay(dateStr)
-                    ? AppColors.danger
-                    : AppColors.coral;
+                    ? p.dangerAccent
+                    : p.otAccent;
               } else if (type == DayType.weekend) {
-                bg = AppColors.weekendBg;
-                badgeColor = AppColors.sea;
+                bg = p.weekendFill;
+                badgeColor = p.primary;
               } else if (CalendarData.isWorkday(dateStr)) {
-                bg = const Color(0xFFFFF8E6);
-                badgeColor = AppColors.gold;
+                bg = p.makeupFill;
+                badgeColor = p.goldAccent;
               }
 
               final holidayName = CalendarData.nameOf(dateStr);
               final subLabel = holidayName.isNotEmpty && type == DayType.holiday
                   ? holidayName.replaceAll('节', '')
                   : lunar.displayLabel;
-              final highlightSub =
-                  lunar.festival.isNotEmpty || (holidayName.isNotEmpty && type == DayType.holiday);
+              final highlightSub = lunar.festival.isNotEmpty ||
+                  (holidayName.isNotEmpty && type == DayType.holiday);
 
               return InkWell(
                 onTap: () => _showDayDetailSheet(context, dateStr, lunar, rec, calc),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
                   decoration: BoxDecoration(
                     color: bg,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isToday
-                          ? AppColors.ink
+                          ? p.primary
                           : rec != null
-                              ? AppColors.sea.withValues(alpha: 0.6)
-                              : AppColors.line,
-                      width: isToday ? 1.8 : 0.9,
+                              ? p.primary.withValues(alpha: 0.45)
+                              : p.glassBorder,
+                      width: isToday ? 1.8 : 0.8,
                     ),
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
@@ -144,7 +143,7 @@ class CalendarCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w800,
-                              color: isToday ? AppColors.seaDeep : numColor,
+                              color: isToday ? p.primary : numColor,
                               height: 1.1,
                             ),
                           ),
@@ -156,17 +155,16 @@ class CalendarCard extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 8.5,
                               fontWeight: highlightSub ? FontWeight.w700 : FontWeight.w500,
-                              color: highlightSub ? AppColors.coral : AppColors.inkSoft,
+                              color: highlightSub ? p.otAccent : p.inkSoft,
                               height: 1.1,
                             ),
                           ),
-                          // 底部工时 / 休息状态微标
                           if (calc != null && calc.minutes > 0)
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
+                              padding: const EdgeInsets.symmetric(horizontal: 3.5, vertical: 0.5),
                               decoration: BoxDecoration(
-                                color: calc.otMinutes > 0 ? AppColors.coral : AppColors.sea,
-                                borderRadius: BorderRadius.circular(3),
+                                color: calc.otMinutes > 0 ? p.otAccent : p.primary,
+                                borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 '${(calc.minutes / 60).toStringAsFixed(calc.minutes % 60 == 0 ? 0 : 1)}h',
@@ -182,18 +180,18 @@ class CalendarCard extends StatelessWidget {
                             Container(
                               width: 5,
                               height: 5,
-                              decoration: const BoxDecoration(
-                                color: AppColors.mint,
+                              decoration: BoxDecoration(
+                                color: p.mintAccent,
                                 shape: BoxShape.circle,
                               ),
                             )
                           else if (isRest)
-                            const Text(
+                            Text(
                               '调休',
                               style: TextStyle(
                                 fontSize: 7.5,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.mint,
+                                color: p.mintAccent,
                                 height: 1.1,
                               ),
                             )
@@ -209,7 +207,7 @@ class CalendarCard extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(horizontal: 2.5, vertical: 0.5),
                             decoration: BoxDecoration(
                               color: badgeColor,
-                              borderRadius: BorderRadius.circular(3),
+                              borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               badge,
@@ -229,17 +227,16 @@ class CalendarCard extends StatelessWidget {
             },
           ),
           const SizedBox(height: 12),
-          const Wrap(
+          Wrap(
             spacing: 10,
             runSpacing: 6,
             children: [
-              _LegendDot(AppColors.paperTint, '工作日'),
-              _LegendDot(AppColors.weekendBg, '周末'),
-              _LegendDot(AppColors.holidayBg, '节假日'),
-              _LegendDot(AppColors.danger, '法(×3)'),
-              _LegendDot(AppColors.gold, '补班'),
-              _LegendDot(AppColors.sea, '已出勤'),
-              _LegendDot(AppColors.coral, '含加班'),
+              _LegendDot(p.weekendFill, '周末', p),
+              _LegendDot(p.holidayFill, '节假日', p),
+              _LegendDot(p.dangerAccent, '法(×3)', p),
+              _LegendDot(p.goldAccent, '补班', p),
+              _LegendDot(p.primary, '已出勤', p),
+              _LegendDot(p.otAccent, '含加班', p),
             ],
           ),
         ],
@@ -254,6 +251,7 @@ class CalendarCard extends StatelessWidget {
     WorkRecord? rec,
     RecordCalc? calc,
   ) {
+    final p = GlassPalette.of(context);
     final d = DateTime.parse(dateStr);
     const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
     final isRest = controller.isRestDay(dateStr);
@@ -261,10 +259,10 @@ class CalendarCard extends StatelessWidget {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        side: BorderSide(color: AppColors.ink, width: 1.6),
+      backgroundColor: p.sheetBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        side: BorderSide(color: p.glassBorder),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -281,10 +279,10 @@ class CalendarCard extends StatelessWidget {
                     children: [
                       Text(
                         '${d.year}年${d.month}月${d.day}日 · 周${weekdays[d.weekday - 1]}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.ink,
+                          color: p.ink,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -292,38 +290,35 @@ class CalendarCard extends StatelessWidget {
                         '${lunar.fullDate}'
                         '${lunar.term.isNotEmpty ? ' · 节气：${lunar.term}' : ''}'
                         '${lunar.festival.isNotEmpty && lunar.festival != lunar.term ? ' · ${lunar.festival}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.inkSoft,
-                        ),
+                        style: TextStyle(fontSize: 12, color: p.inkSoft),
                       ),
                     ],
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.ink),
+                    icon: Icon(Icons.close_rounded, color: p.inkSoft),
                     onPressed: () => Navigator.pop(ctx),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: AppColors.paperTint,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.line),
+                  color: p.glassSubFill,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.glassBorder),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.event_note_outlined, size: 16, color: AppColors.sea),
+                    Icon(Icons.event_note_outlined, size: 16, color: p.primary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         desc,
-                        style: const TextStyle(
-                          fontSize: 12,
+                        style: TextStyle(
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
+                          color: p.ink,
                         ),
                       ),
                     ),
@@ -333,11 +328,11 @@ class CalendarCard extends StatelessWidget {
               const SizedBox(height: 12),
               if (rec != null)
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.coralSoft.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.coral.withValues(alpha: 0.4)),
+                    color: p.otAccent.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: p.otAccent.withValues(alpha: 0.35)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,10 +344,11 @@ class CalendarCard extends StatelessWidget {
                             rec.outTime != null
                                 ? '${rec.inTime} → ${rec.outTime}'
                                 : '${rec.inTime} 上班中',
-                            style: const TextStyle(
-                              fontSize: 15,
+                            style: TextStyle(
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
+                              color: p.ink,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                           if (calc != null)
@@ -361,7 +357,7 @@ class CalendarCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: calc.otMinutes > 0 ? AppColors.coral : AppColors.sea,
+                                color: calc.otMinutes > 0 ? p.otAccent : p.primary,
                               ),
                             ),
                         ],
@@ -370,15 +366,12 @@ class CalendarCard extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           '工时 ${Pay.durationText(calc.minutes)} · 加班 ${Pay.durationText(calc.otMinutes)} · 休息 ${rec.breakMin ?? controller.settings.breakMin} 分钟',
-                          style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                          style: TextStyle(fontSize: 12, color: p.inkSoft),
                         ),
                       ],
                       if (rec.note.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Text(
-                          '备注：${rec.note}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.ink),
-                        ),
+                        Text('备注：${rec.note}', style: TextStyle(fontSize: 12, color: p.ink)),
                       ],
                     ],
                   ),
@@ -389,28 +382,26 @@ class CalendarCard extends StatelessWidget {
                   child: Text(
                     isRest ? '这一天已标记为个人休息日' : '这一天还没有工时记录',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+                    style: TextStyle(fontSize: 13, color: p.inkSoft),
                   ),
                 ),
               const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
+                    child: GlassSubButton(
+                      label: isRest ? '取消休息' : '标记休息',
+                      icon: isRest ? Icons.work_outline : Icons.self_improvement_outlined,
+                      height: 44,
+                      onTap: () {
                         controller.toggleRestDay(dateStr);
                         Navigator.pop(ctx);
                       },
-                      icon: Icon(
-                        isRest ? Icons.work_outline : Icons.self_improvement_outlined,
-                        size: 18,
-                      ),
-                      label: Text(isRest ? '取消休息' : '标记休息'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: SeasideButton(
+                    child: GlassGradientButton(
                       label: rec == null ? '补记工时' : '修改记录',
                       height: 44,
                       onTap: () {
@@ -437,7 +428,8 @@ class CalendarCard extends StatelessWidget {
 class _LegendDot extends StatelessWidget {
   final Color color;
   final String label;
-  const _LegendDot(this.color, this.label);
+  final GlassPalette palette;
+  const _LegendDot(this.color, this.label, this.palette);
 
   @override
   Widget build(BuildContext context) {
@@ -445,19 +437,16 @@ class _LegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 10,
-          height: 10,
+          width: 9,
+          height: 9,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(3),
-            border: Border.all(color: AppColors.ink.withValues(alpha: 0.4), width: 0.8),
+            border: Border.all(color: palette.glassBorder, width: 0.8),
           ),
         ),
         const SizedBox(width: 4),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 10, color: AppColors.inkSoft),
-        ),
+        Text(label, style: TextStyle(fontSize: 10, color: palette.inkSoft)),
       ],
     );
   }

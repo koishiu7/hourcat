@@ -1,8 +1,8 @@
 name: hourcat
-description: "工时娘 · 夏日海边主题的打工记账 App"
+description: "工时娘 · 终末地工业秩序感 × 清透玻璃打工记账 App"
 publish_to: 'none'
 
-version: 2.1.0+2
+version: 3.0.0+3
 
 environment:
   sdk: ^3.14.0
@@ -10,9 +10,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
-  intl: ^0.19.0
   http: ^1.2.2
   vibration: ^3.1.3
 

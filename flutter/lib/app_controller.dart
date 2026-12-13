@@ -1,7 +1,7 @@
 /// 工时娘 · 应用状态管理（ChangeNotifier）
 library;
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:vibration/vibration.dart';
 import 'logic/pay.dart';
 import 'logic/store.dart';
@@ -26,6 +26,8 @@ class AppController extends ChangeNotifier {
   Quote footQuote = const Quote('', '');
 
   int tabIndex = 0;
+  ThemeMode themeMode = ThemeMode.system;
+  String mascotMode = 'endfield'; // endfield / classic / minimal
 
   AppState get state => _state;
   bool get loaded => _loaded;
@@ -37,6 +39,8 @@ class AppController extends ChangeNotifier {
     _state = await Store.load();
     cityInfo = await Store.loadCityInfo();
     weather = await Store.loadCachedWeather(cityInfo.name);
+    themeMode = _parseThemeMode(await Store.loadThemeMode());
+    mascotMode = await Store.loadMascotMode();
     final r1 = randomQuote();
     topQuote = r1;
     footQuote = randomQuoteExcluding(r1);
@@ -49,6 +53,35 @@ class AppController extends ChangeNotifier {
   void setTab(int i) {
     tabIndex = i;
     notifyListeners();
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    themeMode = mode;
+    notifyListeners();
+    await Store.saveThemeMode(_themeModeToString(mode));
+  }
+
+  Future<void> setMascotMode(String mode) async {
+    mascotMode = mode;
+    notifyListeners();
+    await Store.saveMascotMode(mode);
+  }
+
+  static ThemeMode _parseThemeMode(String raw) {
+    if (raw == 'light') return ThemeMode.light;
+    if (raw == 'dark') return ThemeMode.dark;
+    return ThemeMode.system;
+  }
+
+  static String _themeModeToString(ThemeMode mode) {
+    switch (mode) {
+      case ThemeMode.light:
+        return 'light';
+      case ThemeMode.dark:
+        return 'dark';
+      case ThemeMode.system:
+        return 'system';
+    }
   }
 
   /// 切换月份（支持 delta = -1 / +1）
