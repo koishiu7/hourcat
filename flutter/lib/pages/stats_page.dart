@@ -51,16 +51,13 @@ class _StatsPageState extends State<StatsPage> {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Expanded(
-                          child: EfSectionHeader(
-                            en: 'PAYROLL & ANALYTICS',
-                            title: tr.statsTitle,
-                          ),
+                          child: EfSectionHeader(title: tr.statsTitle),
                         ),
                         const SizedBox(width: 8),
                         SizedBox(
                           width: 112,
                           child: EfChamferButton(
-                            label: tr.en ? 'Tax Rules' : '扣款设置',
+                            label: tr.dgDeductShortcut,
                             icon: Icons.tune_sharp,
                             style: EfActionStyle.secondary,
                             height: 36,
@@ -80,7 +77,6 @@ class _StatsPageState extends State<StatsPage> {
                     const SizedBox(height: 12),
                     CalendarCard(controller: c),
                     const SizedBox(height: 12),
-                    // 已移除冗余的通勤天气大卡片（已统一整合进首页顶栏天气弹窗）
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
@@ -88,10 +84,12 @@ class _StatsPageState extends State<StatsPage> {
                         border: Border.all(color: pal.rule),
                       ),
                       child: Text(
-                        tr.en
-                            ? 'OT RATE: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · For estimation only.'
-                            : '加班口径：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时；五险一金与个税结果仅供估算参考。',
-                        style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.3),
+                        tr.t(
+                          'OT Rate: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · For estimation only.',
+                          '加班口径：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时；五险一金与个税结果仅供估算参考。',
+                          '加班口徑：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/時；五險一金與個稅結果僅供估算參考。',
+                        ),
+                        style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
                       ),
                     ),
                   ],
@@ -113,8 +111,8 @@ class _StatsPageState extends State<StatsPage> {
     final t = summary.totals;
     final d = summary.deduction;
     final dedCfg = c.settings.deduction;
+    final baseWord = tr.t('Base', '基数', '基數');
 
-    // 构建编号薪资明细行（01, 02, 03...）
     final payRows = <(String label, String value, bool highlight, bool isDanger)>[
       (tr.baseSalaryRow, Pay.money(c.settings.baseSalary), false, false),
       (
@@ -147,24 +145,23 @@ class _StatsPageState extends State<StatsPage> {
       (tr.grossSubtotal, Pay.money(summary.totalGross), !d.enabled, false),
     ];
 
-    // 构建编号扣款子项（01, 02, 03...）
     final dedRows = <(String title, String sub, String amt, bool isDanger)>[
       if (dedCfg.enableSocialInsurance) ...[
         (
           tr.pensionLabel,
-          '${tr.en ? 'Base' : '基数'} ${d.pensionBase.round()}',
+          '$baseWord ${d.pensionBase.round()}',
           '-${Pay.money(d.pension)}',
           true,
         ),
         (
           '${tr.medicalLabel} ${(d.medicalRate * 100).toStringAsFixed(1)}%',
-          '${tr.medicalPlanLabel(dedCfg.medicalPlan)} · ${tr.en ? 'Base' : '基数'} ${d.medicalBase.round()}',
+          '${tr.medicalPlanLabel(dedCfg.medicalPlan)} · $baseWord ${d.medicalBase.round()}',
           '-${Pay.money(d.medical)}',
           true,
         ),
         (
           tr.unempLabel,
-          '${tr.en ? 'Base' : '基数'} ${d.unemploymentBase.round()}',
+          '$baseWord ${d.unemploymentBase.round()}',
           '-${Pay.money(d.unemployment)}',
           true,
         ),
@@ -172,9 +169,11 @@ class _StatsPageState extends State<StatsPage> {
       if (dedCfg.enableHousingFund)
         (
           '${tr.housingFundLabel} ${(d.housingFundRate * 100).round()}%',
-          tr.en
-              ? 'Base ${d.housingFundBase.round()} · Credit ${Pay.money(d.housingFundMonthlyCredit)}'
-              : '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
+          tr.t(
+            'Base ${d.housingFundBase.round()} · Credit ${Pay.money(d.housingFundMonthlyCredit)}',
+            '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
+            '基數 ${d.housingFundBase.round()} · 雙邊入帳 ${Pay.money(d.housingFundMonthlyCredit)}',
+          ),
           '-${Pay.money(d.housingFund)}',
           true,
         ),
@@ -182,14 +181,22 @@ class _StatsPageState extends State<StatsPage> {
         (
           tr.incomeTaxLabel,
           d.incomeTax > 0
-              ? (tr.en
-                  ? 'Taxable ${d.taxableIncome.round()} · Rate ${(d.taxRate * 100).round()}%'
-                  : '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%')
+              ? tr.t(
+                  'Taxable ${d.taxableIncome.round()} · Rate ${(d.taxRate * 100).round()}%',
+                  '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%',
+                  '應稅 ${d.taxableIncome.round()} · 稅率 ${(d.taxRate * 100).round()}%',
+                )
               : d.specialAdditionalDeduction > 0
-                  ? (tr.en
-                      ? 'Tax-free (special ${d.specialAdditionalDeduction.round()})'
-                      : '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）')
-                  : (tr.en ? 'Below 5,000 threshold' : '未达 5,000 起征点免税'),
+                  ? tr.t(
+                      'Tax-free (special ${d.specialAdditionalDeduction.round()})',
+                      '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）',
+                      '免稅（含專項附加扣除 ${d.specialAdditionalDeduction.round()}）',
+                    )
+                  : tr.t(
+                      'Below 5,000 threshold',
+                      '未达 5,000 起征点免税',
+                      '未達 5,000 起徵點免稅',
+                    ),
           d.incomeTax > 0 ? '-${Pay.money(d.incomeTax)}' : '¥0.00',
           d.incomeTax > 0,
         ),
@@ -218,7 +225,11 @@ class _StatsPageState extends State<StatsPage> {
                   children: [
                     Text(
                       d.enabled ? tr.netPayHero : tr.grossPayHero,
-                      style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.9),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: pal.ink2,
+                      ),
                     ),
                     const SizedBox(height: 6),
                     FittedBox(
@@ -269,7 +280,6 @@ class _StatsPageState extends State<StatsPage> {
             ],
           ),
           const SizedBox(height: 14),
-          // 编号化薪资明细（01 / 02 / 03...）
           for (int i = 0; i < payRows.length; i++)
             EfIndexedRow(
               index: i + 1,
@@ -278,7 +288,6 @@ class _StatsPageState extends State<StatsPage> {
               highlight: payRows[i].$3,
               isDanger: payRows[i].$4,
             ),
-
           if (d.enabled) ...[
             const SizedBox(height: 10),
             Container(
@@ -294,15 +303,20 @@ class _StatsPageState extends State<StatsPage> {
                         setState(() => _deductionExpanded = !_deductionExpanded),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
                       child: Row(
                         children: [
-                          Icon(Icons.account_balance_outlined,
-                              size: 15, color: pal.ink),
+                          Icon(
+                            Icons.account_balance_outlined,
+                            size: 15,
+                            color: pal.ink,
+                          ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${tr.en ? 'Social, Fund & Tax' : '五险一金与个税'} (${tr.baseModeLabel(dedCfg.baseMode)})',
+                              '${tr.dgDeductTitle} (${tr.baseModeLabel(dedCfg.baseMode)})',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,

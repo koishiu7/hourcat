@@ -9,6 +9,7 @@ import '../logic/calendar.dart';
 import '../logic/lunar.dart';
 import '../logic/i18n.dart';
 import '../logic/expense.dart';
+import '../logic/task.dart';
 import '../widgets/endfield_widgets.dart';
 
 class RecordsPage extends StatefulWidget {
@@ -20,7 +21,8 @@ class RecordsPage extends StatefulWidget {
 }
 
 class _RecordsPageState extends State<RecordsPage> {
-  int _subTab = 0; // 0 = Shift Logs, 1 = Expense Ledger
+  int _subTab = 0; // 0 = Shift Logs, 1 = Tasks & SMS, 2 = Expense Ledger
+  bool _syncingSms = false;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +38,19 @@ class _RecordsPageState extends State<RecordsPage> {
       c.settings,
       dayTypeResolver: CalendarData.typeOf,
     );
+    final monthTasks = c.tasksForMonth(month);
     final monthExpenses = c.expensesForMonth(month);
+
+    final headerTitle = _subTab == 0
+        ? tr.logsTitle
+        : _subTab == 1
+            ? tr.t('Tasks & SMS Log', '待办与短信日志', '待辦與簡訊日誌')
+            : tr.segExpenses;
+    final addLabel = _subTab == 0
+        ? tr.btnAddLog
+        : _subTab == 1
+            ? tr.t('Add Task', '新增待办', '新增待辦')
+            : tr.btnAddExpense;
 
     return Scaffold(
       backgroundColor: pal.paper,
@@ -53,22 +67,21 @@ class _RecordsPageState extends State<RecordsPage> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      child: EfSectionHeader(
-                        en: _subTab == 0 ? 'SHIFT LOGS // 24H' : 'EXPENSE LEDGER // DEDUP',
-                        title: _subTab == 0 ? tr.logsTitle : tr.segExpenses,
-                      ),
+                      child: EfSectionHeader(title: headerTitle),
                     ),
                     const SizedBox(width: 10),
                     SizedBox(
-                      width: 104,
+                      width: 108,
                       child: EfChamferButton(
-                        label: _subTab == 0 ? tr.btnAddLog : tr.btnAddExpense,
+                        label: addLabel,
                         icon: Icons.add_sharp,
                         style: EfActionStyle.primary,
                         height: 38,
                         onTap: () {
                           if (_subTab == 0) {
                             showRecordEditorSheet(context, c);
+                          } else if (_subTab == 1) {
+                            _showAddTaskDialog(context, pal, tr, c);
                           } else {
                             _showAddExpenseDialog(context, pal, tr, c);
                           }
@@ -81,12 +94,13 @@ class _RecordsPageState extends State<RecordsPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: EfOptionGrid<int>(
-                  columns: 2,
+                  columns: 3,
                   itemHeight: 36,
                   selected: _subTab,
                   options: [
                     (0, tr.segShiftLogs),
-                    (1, tr.segExpenses),
+                    (1, tr.t('Tasks', '待办', '待辦')),
+                    (2, tr.segExpenses),
                   ],
                   onSelected: (v) => setState(() => _subTab = v),
                 ),
@@ -117,10 +131,66 @@ class _RecordsPageState extends State<RecordsPage> {
                           ),
                         ),
                 ),
+              ] else if (_subTab == 1) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  child: _buildTaskStrip(pal, tr, c, monthTasks),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: EfChamferButton(
+                          label: _syncingSms
+                              ? tr.t('Reading...', '读取中...', '讀取中...')
+                              : tr.t('Sync SMS', '读取短信', '讀取簡訊'),
+                          icon: Icons.sms_outlined,
+                          style: EfActionStyle.primary,
+                          height: 38,
+                          onTap: _syncingSms
+                              ? null
+                              : () => _syncDeviceSms(context, tr, c),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: EfChamferButton(
+                          label: tr.t('Paste SMS', '粘贴短信', '貼上簡訊'),
+                          icon: Icons.content_paste_go_outlined,
+                          style: EfActionStyle.secondary,
+                          height: 38,
+                          onTap: () => _showPasteSmsDialog(context, pal, tr, c),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: monthTasks.isEmpty
+                      ? _buildEmptyTasks(context, pal, tr, c)
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                          itemCount: monthTasks.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, i) => _buildTaskRow(
+                            context,
+                            pal,
+                            tr,
+                            c,
+                            monthTasks[i],
+                          ),
+                        ),
+                ),
               ] else ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                  child: _buildExpenseStrip(pal, tr, summary, c.monthExpenseTotal(month)),
+                  child: _buildExpenseStrip(
+                    pal,
+                    tr,
+                    summary,
+                    c.monthExpenseTotal(month),
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -203,6 +273,60 @@ class _RecordsPageState extends State<RecordsPage> {
           _vRule(pal),
           Expanded(
             child: _stripItem(pal, tr.stripOtPay, Pay.money(t.pay), t.pay > 0),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTaskStrip(
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    List<TaskItem> monthTasks,
+  ) {
+    final todayCount = c.todayTasks().where((t) => !t.done).length;
+    final pendingCount = monthTasks.where((t) => !t.done).length;
+    final doneCount = monthTasks.where((t) => t.done).length;
+    final smsCount = monthTasks.where((t) => t.source == 'sms').length;
+    return EfBox(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: _stripItem(
+              pal,
+              tr.t('Today', '今日待办', '今日待辦'),
+              '$todayCount',
+              todayCount > 0,
+            ),
+          ),
+          _vRule(pal),
+          Expanded(
+            child: _stripItem(
+              pal,
+              tr.t('Pending', '本月未完', '本月未完'),
+              '$pendingCount',
+              false,
+            ),
+          ),
+          _vRule(pal),
+          Expanded(
+            child: _stripItem(
+              pal,
+              tr.t('Done', '已完成', '已完成'),
+              '$doneCount',
+              false,
+            ),
+          ),
+          _vRule(pal),
+          Expanded(
+            child: _stripItem(
+              pal,
+              tr.t('From SMS', '短信提取', '簡訊提取'),
+              '$smsCount',
+              false,
+            ),
           ),
         ],
       ),
@@ -292,6 +416,42 @@ class _RecordsPageState extends State<RecordsPage> {
     );
   }
 
+  Widget _buildEmptyTasks(BuildContext context, EndShiftColors pal, S tr, AppController c) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        child: EfEmpty(
+          text: tr.t('No Tasks This Month', '本月暂无待办事项', '本月暫無待辦事項'),
+          action: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                tr.t(
+                  'Read on-device SMS to automatically extract parcel pickup codes, train/flight tickets, bills, and appointments — or add tasks manually.',
+                  '支持读取本机短信自动提取取件码、车票航班、账单还款与预约提醒（全程本地解析），也可手动新增或粘贴短信提取。',
+                  '支援讀取本機簡訊自動提取取件碼、車票航班、帳單還款與預約提醒（全程本地解析），也可手動新增或貼上簡訊提取。',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, color: pal.ink2, height: 1.45),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: 210,
+                child: EfChamferButton(
+                  label: tr.t('Sync Recent SMS', '读取近 7 天短信', '讀取近 7 天簡訊'),
+                  icon: Icons.sms_outlined,
+                  style: EfActionStyle.primary,
+                  height: 40,
+                  onTap: () => _syncDeviceSms(context, tr, c),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmptyExpenses(BuildContext context, EndShiftColors pal, S tr, AppController c) {
     return Center(
       child: Padding(
@@ -324,6 +484,391 @@ class _RecordsPageState extends State<RecordsPage> {
     );
   }
 
+  Future<void> _syncDeviceSms(BuildContext context, S tr, AppController c) async {
+    setState(() => _syncingSms = true);
+    final (resp, parsed) = await c.syncTasksFromDeviceSms(days: 7);
+    if (mounted) setState(() => _syncingSms = false);
+    if (!context.mounted) return;
+
+    String msg;
+    if (resp.permissionDenied) {
+      msg = tr.t(
+        'SMS permission denied. Grant SMS access in system settings or use Paste SMS.',
+        '未获得短信读取权限，请在系统设置开启或使用“粘贴短信”提取。',
+        '未獲得簡訊讀取權限，請在系統設定開啟或使用「貼上簡訊」提取。',
+      );
+    } else if (!resp.ok || parsed == null) {
+      msg = tr.t(
+        'Could not read SMS on this device. Try Paste SMS instead.',
+        '当前设备无法直接读取短信，请改用“粘贴短信”提取。',
+        '目前裝置無法直接讀取簡訊，請改用「貼上簡訊」提取。',
+      );
+    } else if (parsed.addedCount == 0) {
+      msg = tr.t(
+        'Scanned ${parsed.scannedCount} SMS: no new actionable tasks found.',
+        '已扫描 ${parsed.scannedCount} 条短信，未发现新的快递/车票/账单/预约待办。',
+        '已掃描 ${parsed.scannedCount} 則簡訊，未發現新的快遞/車票/帳單/預約待辦。',
+      );
+    } else {
+      msg = tr.t(
+        'Scanned ${parsed.scannedCount} SMS → added ${parsed.addedCount} tasks (${parsed.skippedDuplicateCount} duplicates skipped)',
+        '已扫描 ${parsed.scannedCount} 条短信 → 新增 ${parsed.addedCount} 条待办（去重 ${parsed.skippedDuplicateCount} 条）',
+        '已掃描 ${parsed.scannedCount} 則簡訊 → 新增 ${parsed.addedCount} 筆待辦（去重 ${parsed.skippedDuplicateCount} 筆）',
+      );
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Widget _buildTaskRow(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    TaskItem task,
+  ) {
+    final (catLabel, catColor) = _taskCategoryBadge(pal, tr, task.category);
+    final dateShort = task.date.length >= 10 ? task.date.substring(5) : task.date;
+    return EfBox(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      onTap: () => c.toggleTaskDone(task.id),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                color: task.done ? pal.restAccent : Colors.transparent,
+                border: Border.all(
+                  color: task.done ? pal.restAccent : pal.ink2,
+                  width: 1.4,
+                ),
+              ),
+              child: task.done
+                  ? const Icon(Icons.check_sharp, size: 13, color: Colors.white)
+                  : null,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  task.title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: task.done ? pal.ink2 : pal.ink,
+                    decoration: task.done ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                if (task.detail.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    task.detail,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.35),
+                  ),
+                ],
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _tag(
+                      catLabel,
+                      catColor.withValues(alpha: 0.14),
+                      catColor,
+                      catColor.withValues(alpha: 0.55),
+                    ),
+                    if (task.source == 'sms')
+                      _tag(
+                        tr.t('SMS', '短信', '簡訊'),
+                        pal.subPanel,
+                        pal.ink2,
+                        pal.rule,
+                      ),
+                    Text(
+                      task.time.isNotEmpty ? '$dateShort ${task.time}' : dateShort,
+                      style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          GestureDetector(
+            onTap: () => c.deleteTask(task.id),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  (String, Color) _taskCategoryBadge(
+    EndShiftColors pal,
+    S tr,
+    TaskCategory cat,
+  ) {
+    switch (cat) {
+      case TaskCategory.pickup:
+        return (tr.t('Parcel', '取件', '取件'), pal.weatherSun);
+      case TaskCategory.travel:
+        return (tr.t('Travel', '出行', '出行'), pal.weatherRain);
+      case TaskCategory.bill:
+        return (tr.t('Bill', '账单', '帳單'), pal.danger);
+      case TaskCategory.schedule:
+        return (tr.t('Schedule', '预约', '預約'), pal.restAccent);
+      case TaskCategory.general:
+        return (tr.t('Task', '待办', '待辦'), pal.ink2);
+    }
+  }
+
+  void _showAddTaskDialog(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+  ) {
+    final titleCtrl = TextEditingController();
+    final detailCtrl = TextEditingController();
+    final timeCtrl = TextEditingController();
+    String dateStr = Pay.dateKey(DateTime.now());
+    TaskCategory category = TaskCategory.general;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: pal.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+            side: BorderSide(color: pal.ink),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EfSectionHeader(
+                  title: tr.t('Add Daily Task', '新增待办事项', '新增待辦事項'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  style: TextStyle(color: pal.ink, fontSize: 13.5),
+                  decoration: InputDecoration(
+                    labelText: tr.t('Task Title', '事项标题', '事項標題'),
+                    hintText: tr.t(
+                      'e.g. Pick up parcel 4-2-1088',
+                      '例如：取顺丰快递 4-2-1088 / 晚班交接',
+                      '例如：取順豐快遞 4-2-1088 / 晚班交接',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextFormField(
+                        initialValue: dateStr,
+                        style: EfMono.num(13, color: pal.ink),
+                        decoration: InputDecoration(labelText: tr.fieldDate),
+                        onChanged: (v) => dateStr = v.trim(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: timeCtrl,
+                        style: EfMono.num(13, color: pal.ink),
+                        decoration: InputDecoration(
+                          labelText: tr.t('Time', '时间', '時間'),
+                          hintText: '18:30',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: detailCtrl,
+                  style: TextStyle(color: pal.ink, fontSize: 12.5),
+                  decoration: InputDecoration(
+                    labelText: tr.t('Notes (optional)', '备注（可选）', '備註（可選）'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                EfOptionGrid<TaskCategory>(
+                  columns: 3,
+                  itemHeight: 34,
+                  selected: category,
+                  options: [
+                    (TaskCategory.general, tr.t('Task', '待办', '待辦')),
+                    (TaskCategory.pickup, tr.t('Parcel', '取件', '取件')),
+                    (TaskCategory.travel, tr.t('Travel', '出行', '出行')),
+                    (TaskCategory.bill, tr.t('Bill', '账单', '帳單')),
+                    (TaskCategory.schedule, tr.t('Schedule', '预约', '預約')),
+                  ],
+                  onSelected: (v) => setDlgState(() => category = v),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.cancel,
+                        style: EfActionStyle.secondary,
+                        height: 40,
+                        onTap: () => Navigator.pop(ctx),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.save,
+                        style: EfActionStyle.primary,
+                        height: 40,
+                        onTap: () {
+                          final title = titleCtrl.text.trim();
+                          final normDate = AppController.normalizeDateKey(dateStr) ??
+                              Pay.dateKey(DateTime.now());
+                          if (title.isNotEmpty) {
+                            c.addTask(
+                              title: title,
+                              detail: detailCtrl.text.trim(),
+                              date: normDate,
+                              time: timeCtrl.text.trim(),
+                              category: category,
+                            );
+                            Navigator.pop(ctx);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showPasteSmsDialog(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+  ) {
+    final smsCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: pal.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: pal.ink),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EfSectionHeader(
+                title: tr.t('Extract Tasks from SMS', '粘贴短信提取待办', '貼上簡訊提取待辦'),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr.t(
+                  'Paste one or more SMS messages (parcel pickup codes, 12306/flight alerts, bills, appointments). Verification codes are automatically ignored.',
+                  '粘贴一条或多条短信（快递取件码、12306/航班、账单还款、预约提醒），验证码会自动忽略。',
+                  '貼上一則或多則簡訊（快遞取件碼、12306/航班、帳單還款、預約提醒），驗證碼會自動忽略。',
+                ),
+                style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.4),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: smsCtrl,
+                maxLines: 6,
+                style: TextStyle(fontSize: 12, color: pal.ink, height: 1.4),
+                decoration: InputDecoration(
+                  hintText: tr.t(
+                    'e.g. [Cainiao] Parcel arrived, pickup code 4-2-1088',
+                    '例如：【菜鸟驿站】您的包裹已到站，请凭取件码 4-2-1088 领取',
+                    '例如：【菜鳥驛站】您的包裹已到站，請憑取件碼 4-2-1088 領取',
+                  ),
+                  hintStyle: TextStyle(fontSize: 11, color: pal.ink2),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.t('Paste', '粘贴剪贴板', '貼上剪貼簿'),
+                      style: EfActionStyle.secondary,
+                      height: 40,
+                      onTap: () async {
+                        final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                        if (clip?.text != null) smsCtrl.text = clip!.text!;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.confirm,
+                      style: EfActionStyle.primary,
+                      height: 40,
+                      onTap: () {
+                        final res = c.importTasksFromText(smsCtrl.text);
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              res.addedCount > 0
+                                  ? tr.t(
+                                      'Extracted ${res.addedCount} tasks (${res.skippedDuplicateCount} duplicates skipped)',
+                                      '已提取 ${res.addedCount} 条待办（跳过重复 ${res.skippedDuplicateCount} 条）',
+                                      '已提取 ${res.addedCount} 筆待辦（略過重複 ${res.skippedDuplicateCount} 筆）',
+                                    )
+                                  : tr.t(
+                                      'No actionable task detected in the pasted text.',
+                                      '未在粘贴内容中识别到可执行的待办（取件码/行程/账单/预约）。',
+                                      '未在貼上內容中識別到可執行的待辦（取件碼/行程/帳單/預約）。',
+                                    ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _runSampleDedup(BuildContext context, S tr, AppController c) {
     final res = c.runSampleExpenseDedup();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -337,6 +882,26 @@ class _RecordsPageState extends State<RecordsPage> {
         ),
       ),
     );
+  }
+
+  String _localizedSource(S tr, String raw) {
+    if (tr.en) return raw;
+    switch (raw) {
+      case 'WeChat Pay':
+        return tr.t('WeChat Pay', '微信支付', '微信支付');
+      case 'Alipay':
+        return tr.t('Alipay', '支付宝', '支付寶');
+      case 'UnionPay':
+        return tr.t('UnionPay', '云闪付', '雲閃付');
+      case 'Douyin':
+        return tr.t('Douyin', '抖音', '抖音');
+      case 'Taobao':
+        return tr.t('Taobao', '淘宝', '淘寶');
+      case 'Manual':
+        return tr.t('Manual', '手动', '手動');
+      default:
+        return raw;
+    }
   }
 
   Widget _buildExpenseRow(
@@ -353,9 +918,9 @@ class _RecordsPageState extends State<RecordsPage> {
     final isRepurchase = exp.status == ExpenseStatus.repurchase;
 
     String statusTag = '';
-    if (isMerged) statusTag = tr.t('MERGED', '跨平台合并', '跨平台合併');
-    if (isRefunded) statusTag = tr.t('REFUNDED', '已退款冲销', '已退款沖銷');
-    if (isRepurchase) statusTag = tr.t('REPURCHASE', '退款后重购', '退款後重購');
+    if (isMerged) statusTag = tr.t('Merged', '跨平台合并', '跨平台合併');
+    if (isRefunded) statusTag = tr.t('Refunded', '已退款冲销', '已退款沖銷');
+    if (isRepurchase) statusTag = tr.t('Repurchase', '退款后重购', '退款後重購');
 
     return EfBox(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -399,7 +964,12 @@ class _RecordsPageState extends State<RecordsPage> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _tag(exp.source, pal.subPanel, pal.ink, pal.rule),
+                    _tag(
+                      _localizedSource(tr, exp.source),
+                      pal.subPanel,
+                      pal.ink,
+                      pal.rule,
+                    ),
                     if (statusTag.isNotEmpty)
                       _tag(
                         statusTag,
@@ -408,7 +978,7 @@ class _RecordsPageState extends State<RecordsPage> {
                         isRefunded ? pal.rule : pal.signal,
                       ),
                     Text(
-                      '${exp.date.substring(5)} ${exp.time}',
+                      '${exp.date.length >= 10 ? exp.date.substring(5) : exp.date} ${exp.time}',
                       style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.2),
                     ),
                   ],
@@ -430,7 +1000,7 @@ class _RecordsPageState extends State<RecordsPage> {
               ),
               if (isRefunded && exp.originalAmount > 0)
                 Text(
-                  'ORIG ${Pay.money(exp.originalAmount)}',
+                  '${tr.t('Orig', '原价', '原價')} ${Pay.money(exp.originalAmount)}',
                   style: EfMono.tag(8.5, color: pal.ink2, letterSpacing: 0.2),
                 ),
             ],
@@ -583,7 +1153,7 @@ class _RecordsPageState extends State<RecordsPage> {
               ),
               if (hasOt)
                 Text(
-                  'OT +${Pay.durationText(calc.otMinutes)}',
+                  '${tr.t('OT', '加班', '加班')} +${Pay.durationText(calc.otMinutes)}',
                   style: EfMono.tag(
                     9.5,
                     weight: FontWeight.w800,
@@ -619,83 +1189,147 @@ class _RecordsPageState extends State<RecordsPage> {
     AppController c,
   ) {
     final csvCtrl = TextEditingController();
+    String? pickedName;
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: pal.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.zero,
-          side: BorderSide(color: pal.ink),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              EfSectionHeader(
-                en: 'IMPORT // MULTI-PLATFORM CSV',
-                title: tr.btnImportCsv,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                tr.t(
-                  'Paste WeChat Pay, Alipay, UnionPay, Douyin, or Taobao CSV rows. Same order IDs merge automatically and refunds offset net total.',
-                  '粘贴微信、支付宝、云闪付、抖音或淘宝导出的 CSV 账单内容，系统将自动识别平台并执行跨平台去重与退款冲销。',
-                  '貼上微信、支付寶、雲閃付、抖音或淘寶匯出的 CSV 帳單內容，系統將自動識別平台並執行跨平台去重與退款沖銷。',
-                ),
-                style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.4),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: csvCtrl,
-                maxLines: 6,
-                style: EfMono.num(11, weight: FontWeight.w500, color: pal.ink),
-                decoration: InputDecoration(
-                  hintText: '交易时间,商品说明,收/支,金额(元),当前状态,商户单号\n2026-12-16 12:15,午餐,支出,28.50,支付成功,WX123456',
-                  hintStyle: TextStyle(fontSize: 10.5, color: pal.ink2),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: EfChamferButton(
-                      label: tr.t('Paste', '粘贴剪贴板', '貼上剪貼簿'),
-                      style: EfActionStyle.secondary,
-                      height: 40,
-                      onTap: () async {
-                        final clip = await Clipboard.getData(Clipboard.kTextPlain);
-                        if (clip?.text != null) csvCtrl.text = clip!.text!;
-                      },
-                    ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: pal.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+            side: BorderSide(color: pal.ink),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EfSectionHeader(title: tr.btnImportCsv),
+                const SizedBox(height: 8),
+                Text(
+                  tr.t(
+                    'Pick a CSV file from storage (auto-decodes UTF-8 / GB18030) or paste WeChat Pay, Alipay, UnionPay, Douyin, or Taobao CSV rows.',
+                    '支持直接选择手机里的 CSV 账单文件（自动兼容微信/支付宝 UTF-8 与 GBK 编码），或粘贴账单文本自动去重与退款冲销。',
+                    '支援直接選擇手機裡的 CSV 帳單檔案（自動相容微信/支付寶 UTF-8 與 GBK 編碼），或貼上帳單文字自動去重與退款沖銷。',
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: EfChamferButton(
-                      label: tr.confirm,
-                      style: EfActionStyle.primary,
-                      height: 40,
-                      onTap: () {
-                        final res = c.importExpensesCsv(csvCtrl.text);
-                        Navigator.pop(ctx);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              tr.t(
-                                'Imported +${res.addedCount} · Merged ${res.crossMergedCount} · Skipped ${res.duplicateSkippedCount} · Refunded ${res.refundOffsetCount}',
-                                '已导入 +${res.addedCount} 笔 · 合并 ${res.crossMergedCount} · 去重 ${res.duplicateSkippedCount} · 退款冲销 ${res.refundOffsetCount}',
-                                '已匯入 +${res.addedCount} 筆 · 合併 ${res.crossMergedCount} · 去重 ${res.duplicateSkippedCount} · 退款沖銷 ${res.refundOffsetCount}',
+                  style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.t('Pick File', '选择文件', '選擇檔案'),
+                        icon: Icons.folder_open_outlined,
+                        style: EfActionStyle.secondary,
+                        height: 36,
+                        onTap: () async {
+                          final picked = await NativeBridge.pickTextFile();
+                          if (picked.ok && picked.content.isNotEmpty) {
+                            csvCtrl.text = picked.content;
+                            setDlgState(() => pickedName = picked.name);
+                          } else if (!picked.cancelled && ctx.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  picked.error ??
+                                      tr.t('Failed to read file', '文件读取失败', '檔案讀取失敗'),
+                                ),
                               ),
-                            ),
-                          ),
-                        );
-                      },
+                            );
+                          }
+                        },
+                      ),
                     ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.t('Paste', '粘贴剪贴板', '貼上剪貼簿'),
+                        icon: Icons.content_paste_outlined,
+                        style: EfActionStyle.secondary,
+                        height: 36,
+                        onTap: () async {
+                          final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                          if (clip?.text != null) {
+                            csvCtrl.text = clip!.text!;
+                            setDlgState(() => pickedName = null);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                if (pickedName != null && pickedName!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${tr.t('Selected', '已选文件', '已選檔案')}: $pickedName',
+                    style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: csvCtrl,
+                  maxLines: 5,
+                  style: EfMono.num(11, weight: FontWeight.w500, color: pal.ink),
+                  decoration: InputDecoration(
+                    hintText: '交易时间,商品说明,收/支,金额(元),当前状态,商户单号\n2026-12-16 12:15,午餐,支出,28.50,支付成功,WX123456',
+                    hintStyle: TextStyle(fontSize: 10.5, color: pal.ink2),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.cancel,
+                        style: EfActionStyle.secondary,
+                        height: 40,
+                        onTap: () => Navigator.pop(ctx),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.confirm,
+                        style: EfActionStyle.primary,
+                        height: 40,
+                        onTap: () {
+                          final text = csvCtrl.text.trim();
+                          if (text.isEmpty) return;
+                          final res = c.importExpensesCsv(text);
+                          Navigator.pop(ctx);
+                          final totalTouched = res.addedCount +
+                              res.crossMergedCount +
+                              res.duplicateSkippedCount +
+                              res.refundOffsetCount +
+                              res.repurchaseKeptCount;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                totalTouched == 0
+                                    ? tr.t(
+                                        'No valid CSV rows recognized. Check date/amount columns.',
+                                        '未识别到有效账单行，请确认 CSV 包含时间与金额列。',
+                                        '未識別到有效帳單列，請確認 CSV 包含時間與金額欄。',
+                                      )
+                                    : tr.t(
+                                        'Imported +${res.addedCount} · Merged ${res.crossMergedCount} · Skipped ${res.duplicateSkippedCount} · Refunded ${res.refundOffsetCount}',
+                                        '已导入 +${res.addedCount} 笔 · 合并 ${res.crossMergedCount} · 去重 ${res.duplicateSkippedCount} · 退款冲销 ${res.refundOffsetCount}',
+                                        '已匯入 +${res.addedCount} 筆 · 合併 ${res.crossMergedCount} · 去重 ${res.duplicateSkippedCount} · 退款沖銷 ${res.refundOffsetCount}',
+                                      ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -728,10 +1362,7 @@ class _RecordsPageState extends State<RecordsPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                EfSectionHeader(
-                  en: 'EXPENSE // MANUAL ENTRY',
-                  title: tr.btnAddExpense,
-                ),
+                EfSectionHeader(title: tr.btnAddExpense),
                 const SizedBox(height: 10),
                 TextField(
                   controller: titleCtrl,
@@ -755,7 +1386,9 @@ class _RecordsPageState extends State<RecordsPage> {
                   columns: 3,
                   itemHeight: 34,
                   selected: source,
-                  options: [for (final s in sources) (s, s)],
+                  options: [
+                    for (final s in sources) (s, _localizedSource(tr, s)),
+                  ],
                   onSelected: (v) => setDlgState(() => source = v),
                 ),
                 const SizedBox(height: 14),

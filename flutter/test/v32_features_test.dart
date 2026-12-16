@@ -70,7 +70,7 @@ void main() {
       expect(parsed.expenses, isEmpty);
 
       final encoded = Store.encodeBackupJson(parsed);
-      expect(encoded, contains('"schemaVersion": "2.2"'));
+      expect(encoded, contains('"schemaVersion": "2.3"'));
       final roundTrip = Store.parseBackupJson(encoded);
       expect(roundTrip!.records.first.date, '2026-12-10');
     });

@@ -1,4 +1,4 @@
-/// EndShift v3.2 · Application State Controller (ChangeNotifier)
+/// EndShift v3.3 · Application State Controller (ChangeNotifier)
 library;
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,26 @@ import 'logic/calendar.dart';
 import 'logic/weather.dart';
 import 'logic/quotes.dart';
 import 'logic/expense.dart';
+import 'logic/task.dart';
 import 'logic/webdav.dart';
+
+class ImportBackupResult {
+  final bool ok;
+  final int recordsCount;
+  final int expensesCount;
+  final int tasksCount;
+  final String? jumpedMonth;
+  final String error;
+
+  const ImportBackupResult({
+    required this.ok,
+    this.recordsCount = 0,
+    this.expensesCount = 0,
+    this.tasksCount = 0,
+    this.jumpedMonth,
+    this.error = '',
+  });
+}
 
 class AppController extends ChangeNotifier {
   AppState _state = AppState(
@@ -18,6 +37,7 @@ class AppController extends ChangeNotifier {
     month: '',
     restDays: {},
     expenses: [],
+    tasks: [],
   );
 
   bool _loaded = false;
@@ -43,6 +63,7 @@ class AppController extends ChangeNotifier {
   PaySettings get settings => _state.settings;
   List<WorkRecord> get records => _state.records;
   List<ExpenseRecord> get expenses => _state.expenses;
+  List<TaskItem> get tasks => _state.tasks;
   String get city => cityInfo.name;
   bool get showHeroArt => mascotMode != 'minimal';
 
@@ -373,6 +394,74 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Daily Tasks & Android SMS Task Log ----
+
+  List<TaskItem> tasksForDate(String date) =>
+      _state.tasks.where((t) => t.date == date).toList();
+
+  List<TaskItem> todayTasks() => tasksForDate(Pay.dateKey(DateTime.now()));
+
+  List<TaskItem> tasksForMonth(String month) =>
+      _state.tasks.where((t) => t.date.startsWith(month)).toList();
+
+  void addTask({
+    required String title,
+    String detail = '',
+    String? date,
+    String time = '',
+    TaskCategory category = TaskCategory.general,
+  }) {
+    final now = DateTime.now();
+    final d = normalizeDateKey(date ?? '') ?? Pay.dateKey(now);
+    final item = TaskItem(
+      id: 'task_${now.microsecondsSinceEpoch}',
+      date: d,
+      time: time.trim(),
+      title: title.trim(),
+      detail: detail.trim(),
+      category: category,
+      source: 'manual',
+      createdAt: now.toIso8601String(),
+    );
+    _state.tasks = [item, ..._state.tasks];
+    save();
+    notifyListeners();
+  }
+
+  void toggleTaskDone(String id) {
+    _state.tasks = _state.tasks
+        .map((t) => t.id == id ? t.copyWith(done: !t.done) : t)
+        .toList();
+    save();
+    notifyListeners();
+  }
+
+  void deleteTask(String id) {
+    _state.tasks.removeWhere((t) => t.id == id);
+    save();
+    notifyListeners();
+  }
+
+  Future<(NativeSmsResponse, SmsParseBatchResult?)> syncTasksFromDeviceSms({
+    int days = 7,
+  }) async {
+    final resp = await NativeBridge.readRecentSms(days: days);
+    if (!resp.ok) return (resp, null);
+    final parsed = SmsTaskParser.mergeFromSms(_state.tasks, resp.messages);
+    _state.tasks = parsed.tasks;
+    await save();
+    notifyListeners();
+    return (resp, parsed);
+  }
+
+  SmsParseBatchResult importTasksFromText(String rawText) {
+    final parsed = SmsTaskParser.mergeFromPastedText(_state.tasks, rawText);
+    _state.tasks = parsed.tasks;
+    save();
+    notifyListeners();
+    return parsed;
+  }
+
   // ---- Expense Ledger & Smart Deduplication ----
 
   List<ExpenseRecord> expensesForMonth(String month) =>
@@ -385,6 +474,17 @@ class AppController extends ChangeNotifier {
     final rows = ExpenseEngine.parseCsv(csvText, fallbackSource: fallbackSource);
     final res = ExpenseEngine.reconcile(_state.expenses, rows);
     _state.expenses = res.records;
+    // If current month has 0 expenses but imported rows belong to another month, jump there so user sees results immediately
+    if (res.addedCount > 0 && expensesForMonth(_state.month).isEmpty) {
+      final latestExp = res.records
+          .map((e) => e.date)
+          .where((d) => RegExp(r'^\d{4}-\d{2}').hasMatch(d))
+          .toList()
+        ..sort((a, b) => b.compareTo(a));
+      if (latestExp.isNotEmpty) {
+        _state.month = latestExp.first.substring(0, 7);
+      }
+    }
     save();
     notifyListeners();
     return res;
@@ -469,14 +569,56 @@ class AppController extends ChangeNotifier {
 
   String exportBackup() => Store.encodeBackupJson(_state);
 
+  /// 自动跳转到有数据的最新月份（当当前月份为空但导入数据在其他月份时）
+  String? _autoJumpToPopulatedMonth() {
+    final hasCurrentRec = _state.records.any((r) => r.date.startsWith(_state.month));
+    final hasCurrentExp = _state.expenses.any((e) => e.date.startsWith(_state.month));
+    if (hasCurrentRec || hasCurrentExp) return null;
+
+    final allDates = <String>[
+      ..._state.records.map((r) => r.date),
+      ..._state.expenses.map((e) => e.date),
+      ..._state.tasks.map((t) => t.date),
+    ].where((d) => RegExp(r'^\d{4}-\d{2}').hasMatch(d)).toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    if (allDates.isNotEmpty) {
+      final targetMonth = allDates.first.substring(0, 7);
+      if (targetMonth != _state.month) {
+        _state.month = targetMonth;
+        return targetMonth;
+      }
+    }
+    return null;
+  }
+
   Future<bool> importBackup(String rawJson) async {
+    final res = await importBackupDetailed(rawJson);
+    return res.ok;
+  }
+
+  Future<ImportBackupResult> importBackupDetailed(String rawJson) async {
     final parsed = Store.parseBackupJson(rawJson);
-    if (parsed == null) return false;
+    if (parsed == null) {
+      return const ImportBackupResult(
+        ok: false,
+        error: 'Invalid or unrecognized EndShift JSON backup',
+      );
+    }
+    final prevMonth = _state.month;
     _state = parsed;
     regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+    _autoJumpToPopulatedMonth();
+    final jumped = _state.month != prevMonth ? _state.month : null;
     await save();
     notifyListeners();
-    return true;
+    return ImportBackupResult(
+      ok: true,
+      recordsCount: _state.records.length,
+      expensesCount: _state.expenses.length,
+      tasksCount: _state.tasks.length,
+      jumpedMonth: jumped,
+    );
   }
 
   // ---- WebDAV Silent Cloud Sync ----
@@ -528,26 +670,36 @@ class AppController extends ChangeNotifier {
       notifyListeners();
     }
     final res = await WebDavClient.downloadBackup(webDavConfig);
+    WebDavResult finalResult = res;
     if (res.ok && res.body != null) {
       final remote = Store.parseBackupJson(res.body!);
-      if (remote != null) {
+      if (remote == null) {
+        finalResult = const WebDavResult(
+          false,
+          'Remote file is not valid EndShift JSON (check URL/path)',
+        );
+      } else {
         _state = Store.smartMerge(_state, remote);
         regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+        _autoJumpToPopulatedMonth();
         await Store.save(_state);
         webDavConfig = webDavConfig.copyWith(
           lastSyncAt: DateTime.now().toIso8601String(),
         );
         await Store.saveWebDavConfig(webDavConfig);
-        // Push merged state back silently so remote stays up to date
         if (webDavConfig.enabled) {
           WebDavClient.uploadBackup(webDavConfig, Store.encodeBackupJson(_state));
         }
+        finalResult = WebDavResult(
+          true,
+          'Synced (${_state.records.length} shifts · ${_state.expenses.length} exp · ${_state.tasks.length} tasks)',
+        );
       }
     }
     webDavSyncing = false;
-    webDavLastStatus = res.message;
+    webDavLastStatus = finalResult.message;
     notifyListeners();
-    return res;
+    return finalResult;
   }
 
   // ---- Weather ----
@@ -586,7 +738,6 @@ class AppController extends ChangeNotifier {
   Future<void> save() async {
     await Store.save(_state);
     if (webDavConfig.enabled && webDavConfig.autoSync && webDavConfig.isConfigured) {
-      // Fire-and-forget silent cloud push
       syncWebDavPush(silent: true);
     }
   }

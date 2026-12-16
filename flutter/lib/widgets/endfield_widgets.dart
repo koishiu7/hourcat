@@ -115,7 +115,7 @@ class EfBox extends StatelessWidget {
   }
 }
 
-enum EfActionStyle { primary, secondary, danger }
+enum EfActionStyle { primary, secondary, danger, rest }
 
 /// 语义化切角按钮：仅可点击操作按钮切掉单一下右 45° 角，机械短促按压反馈（无弹跳）
 class EfChamferButton extends StatefulWidget {
@@ -161,6 +161,11 @@ class _EfChamferButtonState extends State<EfChamferButton> {
         bg = c.panel;
         fg = c.danger;
         border = c.danger;
+        break;
+      case EfActionStyle.rest:
+        bg = c.restBg;
+        fg = c.restAccent;
+        border = c.restAccent;
         break;
       case EfActionStyle.secondary:
         bg = c.chip;
@@ -247,7 +252,7 @@ class _EfChamferButtonState extends State<EfChamferButton> {
   }
 }
 
-/// 终末地模块标题：上方拉宽字距大写英文微标签，下方粗体中文标题
+/// 终末地模块标题：纯净单语粗体标题 + 左侧 3px 工业色标（无重复双语与 // 干扰）
 class EfSectionHeader extends StatelessWidget {
   final String en;
   final String title;
@@ -255,7 +260,7 @@ class EfSectionHeader extends StatelessWidget {
 
   const EfSectionHeader({
     super.key,
-    required this.en,
+    this.en = '',
     required this.title,
     this.trailing,
   });
@@ -263,32 +268,33 @@ class EfSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = EndShiftColors.of(context);
-    final titleCol = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final titleRow = Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          '// ${en.toUpperCase()}',
-          style: EfMono.tag(9.5, color: c.ink2, letterSpacing: 1.5),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        Container(
+          width: 3,
+          height: 15,
+          color: c.isDark ? c.signal : c.ink,
         ),
-        const SizedBox(height: 2),
-        Text(
-          title,
-          style: EfType.ui(16, weight: 700, color: c.ink, height: 1.2),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            title,
+            style: EfType.ui(15.5, weight: 800, color: c.ink, height: 1.2),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );
-    if (trailing == null) return titleCol;
+    if (trailing == null) return titleRow;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(child: titleCol),
+        Expanded(child: titleRow),
         const SizedBox(width: 8),
-        Flexible(child: trailing!),
+        trailing!,
       ],
     );
   }
@@ -369,20 +375,20 @@ class EfSteppedWorkBar extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'STD // ${Pay.durationText(normalMinutes)} / ${Pay.durationText(targetMinutes)}',
-              style: EfMono.tag(9.5, color: c.ink2, letterSpacing: 0.8),
+              '${S.of(context).t('Standard', '标准', '標準')} ${Pay.durationText(normalMinutes)} / ${Pay.durationText(targetMinutes)}',
+              style: EfMono.tag(9.5, color: c.ink2, letterSpacing: 0.4),
             ),
             Text(
               otMinutes > 0
-                  ? 'OT // +${Pay.durationText(otMinutes)}'
-                  : 'OT // 0h00',
+                  ? '${S.of(context).t('OT', '加班', '加班')} +${Pay.durationText(otMinutes)}'
+                  : '${S.of(context).t('OT', '加班', '加班')} 0h00',
               style: EfMono.tag(
                 9.5,
                 weight: FontWeight.w800,
                 color: otMinutes > 0
                     ? (c.isDark ? c.signal : c.ink)
                     : c.ink2,
-                letterSpacing: 0.8,
+                letterSpacing: 0.4,
               ),
             ),
           ],
@@ -795,8 +801,7 @@ Future<void> showRecordEditorSheet(
                     ),
                     const SizedBox(height: 12),
                     EfSectionHeader(
-                      en: record == null ? 'LOG ENTRY // NEW' : 'LOG ENTRY // EDIT',
-                      title: record == null ? tr.sheetAddTitle : tr.sheetEditTitle,
+                                            title: record == null ? tr.sheetAddTitle : tr.sheetEditTitle,
                       trailing: IconButton(
                         icon: Icon(Icons.close_sharp, color: pal.ink2),
                         onPressed: () => Navigator.pop(ctx),
@@ -897,7 +902,7 @@ Future<void> showRecordEditorSheet(
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      '// ${tr.fieldType}',
+                      tr.fieldType,
                       style: EfMono.tag(10, color: pal.ink2),
                     ),
                     const SizedBox(height: 6),

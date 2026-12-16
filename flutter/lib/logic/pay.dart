@@ -181,19 +181,26 @@ class WorkRecord {
 
   factory WorkRecord.fromJson(Map<String, dynamic> json) {
     DayType t = DayType.workday;
-    final dt = json['dayType'];
+    final dt = json['dayType']?.toString();
     if (dt == 'weekend') t = DayType.weekend;
     if (dt == 'holiday') t = DayType.holiday;
+    int? asInt(Object? v) =>
+        v is num ? v.round() : (v != null ? int.tryParse('$v') : null);
+    String? asTime(Object? v) {
+      if (v == null) return null;
+      final str = v.toString().trim();
+      return str.isEmpty ? null : str;
+    }
     return WorkRecord(
-      id: json['id'] as String? ?? '',
-      date: json['date'] as String? ?? '',
-      inTime: json['in'] as String?,
-      outTime: json['out'] as String?,
-      breakMin: json['breakMin'] as int?,
-      otStartMin: json['otStartMin'] as int?,
+      id: json['id']?.toString() ?? '',
+      date: json['date']?.toString() ?? '',
+      inTime: asTime(json['in'] ?? json['inTime']),
+      outTime: asTime(json['out'] ?? json['outTime']),
+      breakMin: asInt(json['breakMin']),
+      otStartMin: asInt(json['otStartMin']),
       dayType: t,
-      note: json['note'] as String? ?? '',
-      auto: json['auto'] as bool? ?? false,
+      note: json['note']?.toString() ?? '',
+      auto: json['auto'] == true,
     );
   }
 }

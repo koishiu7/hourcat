@@ -1,10 +1,11 @@
-/// EndShift v3.2 · Trilingual Dictionary (English default / 简体中文 / 繁體中文)
+/// EndShift v3.3 · Pure Single-Language Trilingual Dictionary (English default / 简体中文 / 繁體中文)
 library;
 
 import 'package:flutter/material.dart';
 import 'pay.dart';
 import 'calendar.dart';
 import 'weather.dart';
+import 'task.dart';
 
 enum AppLang { en, zh, zhTw }
 
@@ -45,7 +46,7 @@ class S {
   // Brand
   static const String appName = 'EndShift';
 
-  // Bottom Navigation
+  // Bottom Navigation (pure single-language, no duplicate English subtitle)
   String get navClock => t('Clock', '打卡', '打卡');
   String get navLogs => t('Logs', '记录', '記錄');
   String get navStats => t('Stats', '统计', '統計');
@@ -58,10 +59,10 @@ class S {
   String get edit => t('Edit', '修改', '修改');
   String get rest => t('Rest', '休息', '休息');
   String get today => t('Today', '今天', '今天');
-  String get tomorrow => t('Tmrw', '明天', '明天');
+  String get tomorrow => t('Tomorrow', '明天', '明天');
   String get thisMonth => t('Now', '回本月', '回本月');
-  String get search => t('Go', '搜索', '搜尋');
-  String get fetching => t('Syncing', '获取中', '獲取中');
+  String get search => t('Search', '搜索', '搜尋');
+  String get fetching => t('Updating', '获取中', '獲取中');
   String get close => t('Close', '关闭', '關閉');
   String get confirm => t('Confirm', '确认', '確認');
 
@@ -96,6 +97,21 @@ class S {
         return t('Weekend', '周末', '週末');
       case DayType.holiday:
         return t('Holiday', '节假日', '節假日');
+    }
+  }
+
+  String taskCategoryLabel(TaskCategory cat) {
+    switch (cat) {
+      case TaskCategory.pickup:
+        return t('Parcel', '取件', '取件');
+      case TaskCategory.travel:
+        return t('Travel', '出行', '出行');
+      case TaskCategory.bill:
+        return t('Bill', '缴费', '繳費');
+      case TaskCategory.schedule:
+        return t('Event', '日程', '日程');
+      case TaskCategory.general:
+        return t('Task', '待办', '待辦');
     }
   }
 
@@ -242,22 +258,22 @@ class S {
         '普通工作日（加班起点后 ×1.5）', '普通工作日（加班起點後 ×1.5）');
   }
 
-  // Home status (concise, non-chuunibyou)
-  String get statusRest => t('REST DAY', '休息日', '休息日');
-  String get statusStandby => t('STANDBY', '待打卡', '待打卡');
-  String get statusWorking => t('ON DUTY', '上班中', '上班中');
-  String get statusOvertime => t('OVERTIME', '加班中', '加班中');
-  String get statusDone => t('OFF DUTY', '已收工', '已收工');
+  // Home status (concise, pure single-language)
+  String get statusRest => t('Rest Day', '休息日', '休息日');
+  String get statusStandby => t('Standby', '待打卡', '待打卡');
+  String get statusWorking => t('On Duty', '上班中', '上班中');
+  String get statusOvertime => t('Overtime', '加班中', '加班中');
+  String get statusDone => t('Off Duty', '已收工', '已收工');
 
   String heroStatusRest() => t('Rest day scheduled', '今日设为休息日', '今日設為休息日');
   String heroStatusStandby(String inTime) =>
-      t('Shift starts at $inTime', '班次 $inTime 开始', '班次 $inTime 開始');
+      t('Shift starts $inTime', '班次 $inTime 开始', '班次 $inTime 開始');
   String heroStatusWorking(String inTime) =>
-      t('$inTime Clocked in · Active', '$inTime 已打卡 · 计时中', '$inTime 已打卡 · 計時中');
+      t('On duty · Active', '上班中 · 计时中', '上班中 · 計時中');
   String heroStatusOvertime(String inTime, String ot) =>
-      t('$inTime Clocked in · OT +$ot', '$inTime 已打卡 · 加班 +$ot', '$inTime 已打卡 · 加班 +$ot');
+      t('Overtime +$ot', '加班中 +$ot', '加班中 +$ot');
   String heroStatusDone(String inTime, String outTime) =>
-      t('$inTime → $outTime · Shift complete', '$inTime → $outTime · 今日已结算', '$inTime → $outTime · 今日已結算');
+      t('Shift complete', '今日已结算', '今日已結算');
 
   String get todayHours => t('Today Hours', '今日累计工时', '今日累計工時');
   String get todayOtPay => t('Today OT Pay', '今日加班收益', '今日加班收益');
@@ -276,36 +292,50 @@ class S {
   String get confirmClockOutTitle => t('Clock Out Now?', '确认下班收工？', '確認下班收工？');
   String get confirmClockOutBtn => t('Confirm', '确认收工', '確認收工');
   String get waitABit => t('Not Yet', '再等等', '再等等');
-  String get punchSpan => t('Shift Span (24H)', '打卡区间（24H）', '打卡區間（24H）');
+  String get punchSpan => t('Shift Span', '打卡区间', '打卡區間');
   String get validOt => t('Valid OT', '有效加班', '有效加班');
-  String get tapNextQuote => t('TAP TO CYCLE', '点击切换', '點擊切換');
+  String get aphorismTitle => t('Aphorism', '哲人名言', '哲人名言');
+  String get tapNextQuote => t('Next', '换一句', '換一句');
 
-  // Weather System
-  String get weatherSystemTitle => t('Atmospheric Telemetry', '气象遥测系统', '氣象遙測系統');
+  // Tasks & SMS Sync
+  String get todayTasksTitle => t('Today\'s Tasks', '今日待办', '今日待辦');
+  String get segTasks => t('Tasks', '待办', '待辦');
+  String get btnAddTask => t('Add Task', '新建待办', '新增待辦');
+  String get btnSyncSms => t('Sync SMS', '读取短信', '讀取簡訊');
+  String get btnPasteSms => t('Paste SMS', '粘贴短信', '貼上簡訊');
+  String get expandCalendar => t('Expand', '放大日历', '放大日曆');
+  String get emptyTasksTitle => t('No Tasks Scheduled', '暂无待办事项', '暫無待辦事項');
+  String get emptyTasksSub => t(
+      'Add daily tasks manually or extract parcel codes, tickets, and reminders from local SMS.',
+      '可手动添加今日待办，或读取本机短信自动提取取件码、车票与日程提醒。',
+      '可手動新增今日待辦，或讀取本機簡訊自動提取取件碼、車票與日程提醒。');
+
+  // Weather System (pure single-language)
+  String get weatherSystemTitle => t('Weather', '气象详情', '氣象詳情');
   String get weatherFeels => t('Feels like', '体感', '體感');
-  String get weatherDeltaT => t('Temp Range ΔT', '日温差 ΔT', '日溫差 ΔT');
-  String get weatherHourly => t('24H Hourly', '24 小时逐时预报', '24 小時逐時預報');
+  String get weatherDeltaT => t('Range', '温差', '溫差');
+  String get weatherHourly => t('24-Hour Forecast', '24 小时逐时预报', '24 小時逐時預報');
   String get weather7Day => t('7-Day Forecast', '7 日趋势预报', '7 日趨勢預報');
   String get weatherHumidity => t('Humidity', '湿度', '濕度');
   String get weatherDewPoint => t('Dew Point', '露点', '露點');
   String get weatherVisibility => t('Visibility', '能见度', '能見度');
-  String get weatherPressure => t('Pressure', '海平面气压', '海平面氣壓');
-  String get weatherWind => t('Wind & Gusts', '风向与风速', '風向與風速');
-  String get weatherAstronomy => t('Solar & Lunar Astronomy', '天文 · 日出日落与月相', '天文 · 日出日落與月相');
+  String get weatherPressure => t('Pressure', '气压', '氣壓');
+  String get weatherWind => t('Wind', '风速风向', '風速風向');
+  String get weatherAstronomy => t('Sun & Moon', '日出日落与月相', '日出日落與月相');
   String get weatherSunrise => t('Sunrise', '日出', '日出');
   String get weatherSunset => t('Sunset', '日落', '日落');
   String get weatherDaylight => t('Daylight', '昼长', '晝長');
   String get weatherMoonPhase => t('Moon Phase', '月相', '月相');
-  String get weatherTapDetail => t('Tap any tile for details', '点击任意卡片查看详情', '點擊任意卡片查看詳情');
+  String get weatherTapDetail => t('Tap any card for details', '点击卡片查看详情', '點擊卡片查看詳情');
 
   // Records & Expense Ledger
   String get logsTitle => t('Shift Logs', '工时记录', '工時記錄');
   String get segShiftLogs => t('Shifts', '工时', '工時');
   String get segExpenses => t('Expenses', '开支', '開支');
   String get btnAddLog => t('Add', '补记', '補記');
-  String get btnAddExpense => t('+ Expense', '+ 记一笔', '+ 記一筆');
-  String get btnImportCsv => t('Import CSV', '导入账单 CSV', '匯入帳單 CSV');
-  String get btnDemoDedup => t('Test Smart Dedup', '测试智能去重', '測試智慧去重');
+  String get btnAddExpense => t('Add', '记一笔', '記一筆');
+  String get btnImportCsv => t('Import CSV', '导入账单', '匯入帳單');
+  String get btnDemoDedup => t('Demo Dedup', '测试去重', '測試去重');
   String get stripDays => t('Days', '出勤', '出勤');
   String get stripHours => t('Hours', '总工时', '總工時');
   String get stripOt => t('OT', '加班', '加班');
@@ -329,29 +359,29 @@ class S {
   String get ongoingLabel => t('Active', '计时中', '計時中');
 
   // Record Editor Sheet
-  String get sheetAddTitle => t('Backfill Shift (24H)', '补记工时（24H）', '補記工時（24H）');
+  String get sheetAddTitle => t('Backfill Shift', '补记工时', '補記工時');
   String get sheetEditTitle => t('Edit Shift Log', '修改工时记录', '修改工時記錄');
-  String get fieldDate => t('Date (YYYY-MM-DD)', '日期', '日期');
-  String get fieldClockIn => t('Clock In (24H)', '上班（24H）', '上班（24H）');
-  String get fieldClockOut => t('Clock Out (blank = active)', '下班（留空=进行中）', '下班（留空=進行中）');
+  String get fieldDate => t('Date', '日期', '日期');
+  String get fieldClockIn => t('Clock In', '上班时间', '上班時間');
+  String get fieldClockOut => t('Clock Out (blank = active)', '下班时间（留空为进行中）', '下班時間（留空為進行中）');
   String get fieldBreak => t('Break (min)', '休息（分钟）', '休息（分鐘）');
-  String get fieldOtStart => t('OT Start (24H)', '加班起点（24H）', '加班起點（24H）');
+  String get fieldOtStart => t('OT Start', '加班起点', '加班起點');
   String get fieldNote => t('Note', '备注', '備註');
   String get fieldNoteHint => t('e.g. Rush order, leave 2h', '例如：加急出货、调休、请假 2 小时', '例如：加急出貨、調休、請假 2 小時');
   String get chipStandardShift => t('Standard Shift', '套用标准班次', '套用標準班次');
   String get chipOt21 => t('OT till 21:00', '加班到 21:00', '加班到 21:00');
-  String get chipClearOut => t('Active (Clear Out)', '清空下班(进行中)', '清空下班(進行中)');
+  String get chipClearOut => t('Active (Clear Out)', '清空下班', '清空下班');
   String get fieldType => t('Day Type', '日期类型', '日期類型');
   String get btnSaveRecord => t('Save Record', '保存记录', '儲存記錄');
   String get errInvalidDate => t('Invalid date format (use YYYY-MM-DD)', '日期格式无效，请使用 YYYY-MM-DD', '日期格式無效，請使用 YYYY-MM-DD');
-  String get errInvalidTime => t('Invalid 24H time (use HH:MM, e.g. 07:50)', '时间格式无效，请使用 24H 格式（如 07:50）', '時間格式無效，請使用 24H 格式（如 07:50）');
+  String get errInvalidTime => t('Invalid 24H time (use HH:MM, e.g. 07:50)', '时间格式无效，请使用 24 小时制（如 07:50）', '時間格式無效，請使用 24 小時制（如 07:50）');
   String savedToast(String date) => t('Saved shift log for $date', '已保存 $date 工时记录', '已儲存 $date 工時記錄');
 
-  // Stats Page
+  // Stats Page (pure single-language, zero //)
   String get statsTitle => t('Payroll & Stats', '薪资与统计', '薪資與統計');
   String get dgDeductShortcut => t('Tax & Fund', '扣款设置', '扣款設定');
-  String get netPayHero => t('NET PAY // Est. Take-Home', 'NET PAY // 本月预计到手实发', 'NET PAY // 本月預計到手實發');
-  String get grossPayHero => t('GROSS PAY // Est. Pre-Tax', 'GROSS PAY // 本月预估税前应发', 'GROSS PAY // 本月預估稅前應發');
+  String get netPayHero => t('Est. Take-Home Net Pay', '本月预计到手实发', '本月預計到手實發');
+  String get grossPayHero => t('Est. Pre-Tax Gross Pay', '本月预估税前应发', '本月預估稅前應發');
   String get grossBadge => t('Pre-Tax', '税前应发', '稅前應發');
   String get baseSalaryRow => t('Base Salary (Full Month)', '底薪（全月）', '底薪（全月）');
   String get weekdayOtRow => t('Weekday OT', '平日加班', '平日加班');
@@ -365,7 +395,7 @@ class S {
   String get medicalLabel => t('Medical', '医疗保险', '醫療保險');
   String get unempLabel => t('Unemployment 0.2%', '失业保险 0.2%', '失業保險 0.2%');
   String get housingFundLabel => t('Housing Fund', '住房公积金', '住房公積金');
-  String get incomeTaxLabel => t('Income Tax (IIT)', '个人所得税', '個人所得稅');
+  String get incomeTaxLabel => t('Income Tax', '个人所得税', '個人所得稅');
   String get otherDeductLabel => t('Other Deductions', '其他扣款', '其他扣款');
   String get otherDeductSub => t('Dorm utilities / canteen', '水电 / 食堂等固定扣款', '水電 / 食堂等固定扣款');
   String get netPayTotal => t('Est. Take-Home Net', '预计到手实发', '預計到手實發');
@@ -373,9 +403,9 @@ class S {
   String get totalHoursLabel => t('Total Hours', '总工时', '總工時');
   String get weekendHoursLabel => t('Weekend', '周末工时', '週末工時');
   String get dailyChartTitle => t('Daily Hours', '每日工时', '每日工時');
-  String get dailyChartRef => t('Dashed = 8h std', '虚线 = 8h 基准', '虛線 = 8h 基準');
-  String get calendarTitle => t('Lunar Calendar', '农历月历', '農曆月曆');
-  String get calendarHint => t('Tap day to view/log', '点按日期查看/补记', '點按日期查看/補記');
+  String get dailyChartRef => t('Dashed = 8h std', '虚线 = 8 小时基准', '虛線 = 8 小時基準');
+  String get calendarTitle => t('Calendar & Tasks', '日历与待办', '日曆與待辦');
+  String get calendarHint => t('Tap day to view', '点击日期查看', '點擊日期查看');
   String get weatherTitle => t('Commute Weather', '通勤天气', '通勤天氣');
   String get cityPickerTitle => t('Select Weather City', '切换天气城市', '切換天氣城市');
   String get citySearchHint => t('Search city (e.g. Shenzhen, Tokyo)', '搜索任意城市或区县（如：常平、苏州）', '搜尋任意城市或區縣（如：常平、蘇州）');
@@ -393,10 +423,10 @@ class S {
   String get mascotLabel => t('Perlica Hero Art', '首页佩丽卡立绘', '首頁佩麗卡立繪');
   String get mascotSub => t('Disable for minimal instrument-only dashboard', '关闭后切换为极简纯仪表模式', '關閉後切換為極簡純儀表模式');
   String get salaryCardTitle => t('Salary Parameters', '薪资参数', '薪資參數');
-  String get shiftCardTitle => t('Shift Preset (24H)', '班次预设（24H）', '班次預設（24H）');
-  String get otCardTitle => t('Overtime Rules (24H)', '加班规则（24H）', '加班規則（24H）');
-  String get webDavTitle => t('WebDAV Silent Sync', 'WebDAV 静默云同步', 'WebDAV 靜默雲同步');
-  String get webDavSub => t('Schema v2.2 · Compatible with v3.1+ backups', '统一 Schema v2.2 · 兼容 v3.1 及后续版本', '統一 Schema v2.2 · 相容 v3.1 及後續版本');
+  String get shiftCardTitle => t('Shift Preset', '班次预设', '班次預設');
+  String get otCardTitle => t('Overtime Rules', '加班规则', '加班規則');
+  String get webDavTitle => t('WebDAV Cloud Sync', 'WebDAV 云同步', 'WebDAV 雲同步');
+  String get webDavSub => t('Compatible with v3.1+ backups', '兼容 v3.1 及后续版本备份', '相容 v3.1 及後續版本備份');
   String get backupAboutTitle => t('Backup & About', '数据备份与关于', '資料備份與關於');
   String get btnExport => t('Export JSON', '导出备份', '匯出備份');
   String get btnImport => t('Import JSON', '导入恢复', '匯入還原');

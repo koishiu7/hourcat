@@ -124,10 +124,10 @@ class RootPage extends StatelessWidget {
   Widget _buildIndustrialBottomBar(BuildContext context, EndShiftColors c) {
     final tr = S.of(context);
     final items = [
-      ('01', 'CLOCK', tr.navClock),
-      ('02', 'LOGS', tr.navLogs),
-      ('03', 'STATS', tr.navStats),
-      ('04', 'SETUP', tr.navSettings),
+      (Icons.schedule_sharp, tr.navClock),
+      (Icons.receipt_long_sharp, tr.navLogs),
+      (Icons.bar_chart_sharp, tr.navStats),
+      (Icons.tune_sharp, tr.navSettings),
     ];
 
     return Container(
@@ -142,7 +142,7 @@ class RootPage extends StatelessWidget {
           child: Row(
             children: List.generate(items.length, (i) {
               final selected = controller.tabIndex == i;
-              final (idx, en, label) = items[i];
+              final (icon, label) = items[i];
               return Expanded(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
@@ -161,25 +161,21 @@ class RootPage extends StatelessWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Text(
-                          '$idx // $en',
-                          style: EfMono.tag(
-                            8.5,
-                            weight: FontWeight.w800,
-                            color: selected ? c.onSignal : c.ink2,
-                            letterSpacing: 0.7,
-                          ),
+                        Icon(
+                          icon,
+                          size: 18,
+                          color: selected ? c.onSignal : c.ink2,
                         ),
-                        const SizedBox(height: 1),
+                        const SizedBox(height: 2),
                         Text(
                           label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: EfType.ui(
-                            12.5,
-                            weight: selected ? 700 : 500,
+                            11.5,
+                            weight: selected ? 800 : 600,
                             color: selected ? c.onSignal : c.ink,
-                            height: 1.15,
+                            height: 1.1,
                           ),
                         ),
                       ],

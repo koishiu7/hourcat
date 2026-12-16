@@ -1,4 +1,4 @@
-/// EndShift v3.2 · Local Storage & Unified Schema v2.2 (Backward compatible with v3.1+)
+/// EndShift v3.3 · Local Storage & Unified Schema v2.3 (Backward compatible with v2.0 / v2.1 / v2.2)
 library;
 
 import 'dart:convert';
@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'pay.dart';
 import 'weather.dart';
 import 'expense.dart';
+import 'task.dart';
 import 'webdav.dart';
 
 class AppState {
@@ -13,7 +14,8 @@ class AppState {
   List<WorkRecord> records;
   String month; // YYYY-MM
   Set<String> restDays; // 休息日集合
-  List<ExpenseRecord> expenses; // v2.2 新增开支账单（向后兼容旧版）
+  List<ExpenseRecord> expenses; // v2.2 开支账单
+  List<TaskItem> tasks; // v2.3 每日待办与短信任务日志
   String updatedAt; // ISO8601 时间戳（用于多端 WebDAV 智能合并）
 
   AppState({
@@ -22,8 +24,10 @@ class AppState {
     required this.month,
     required this.restDays,
     List<ExpenseRecord>? expenses,
+    List<TaskItem>? tasks,
     this.updatedAt = '',
-  }) : expenses = expenses ?? [];
+  })  : expenses = expenses ?? [],
+        tasks = tasks ?? [];
 }
 
 class Store {
@@ -60,15 +64,16 @@ class Store {
       month: month,
       restDays: restDays,
       expenses: [],
+      tasks: [],
     );
   }
 
-  /// 序列化为可导出的统一 Schema v2.2 JSON（v3.1 可无损读取 settings/records/month/restDays）
+  /// 序列化为可导出的统一 Schema v2.3 JSON（向后兼容 v3.1/v3.2）
   static String encodeBackupJson(AppState state) {
     final nowIso = DateTime.now().toIso8601String();
     final data = {
-      'schemaVersion': '2.2',
-      'version': '2.2',
+      'schemaVersion': '2.3',
+      'version': '2.3',
       'exportedAt': nowIso,
       'updatedAt': state.updatedAt.isNotEmpty ? state.updatedAt : nowIso,
       'settings': state.settings.toJson(),
@@ -76,38 +81,105 @@ class Store {
       'month': state.month,
       'restDays': state.restDays.toList(),
       'expenses': state.expenses.map((e) => e.toJson()).toList(),
+      'tasks': state.tasks.map((t) => t.toJson()).toList(),
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
 
-  /// 从 JSON 字符串解析备份（完全兼容 v2.0 / v2.1 / v2.2）
+  /// 清理常见粘贴杂质（UTF-8 BOM、Markdown 代码块围栏、首尾空白）
+  static String _sanitizeRawJson(String raw) {
+    var s = raw.replaceAll('\uFEFF', '').trim();
+    if (s.startsWith('```')) {
+      final firstNl = s.indexOf('\n');
+      if (firstNl > 0) s = s.substring(firstNl + 1);
+      if (s.endsWith('```')) s = s.substring(0, s.length - 3);
+      s = s.trim();
+    }
+    return s;
+  }
+
+  /// 从 JSON 字符串解析备份（完全兼容 v2.0 / v2.1 / v2.2 / v2.3，拒绝空对象或非备份内容）
   static AppState? parseBackupJson(String raw) {
     try {
-      final data = jsonDecode(raw);
-      if (data is! Map<String, dynamic>) return null;
-      final settings = PaySettings.fromJson(data['settings'] as Map<String, dynamic>?);
-      final records = (data['records'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(WorkRecord.fromJson)
-          .toList();
+      final cleaned = _sanitizeRawJson(raw);
+      if (cleaned.isEmpty) return null;
+      dynamic decoded = jsonDecode(cleaned);
+      if (decoded is! Map) return null;
+      var data = Map<String, dynamic>.from(decoded);
+
+      // 兼容被外层 data / state / backup 包裹的格式
+      for (final wrapper in const ['data', 'state', 'backup']) {
+        if (data[wrapper] is Map &&
+            !data.containsKey('records') &&
+            !data.containsKey('settings')) {
+          data = Map<String, dynamic>.from(data[wrapper] as Map);
+          break;
+        }
+      }
+
+      // 必须包含至少一个合法的 EndShift / HourCat 核心字段，防止误将空 {} 或 HTML/任意 JSON 判为成功
+      final hasKnownKey = data.containsKey('records') ||
+          data.containsKey('settings') ||
+          data.containsKey('restDays') ||
+          data.containsKey('expenses') ||
+          data.containsKey('tasks');
+      if (!hasKnownKey) return null;
+
+      final settingsMap = data['settings'] is Map
+          ? Map<String, dynamic>.from(data['settings'] as Map)
+          : null;
+      final settings = PaySettings.fromJson(settingsMap);
+
+      final rawRecords = data['records'];
+      final records = <WorkRecord>[];
+      if (rawRecords is List) {
+        for (final item in rawRecords) {
+          if (item is Map) {
+            final rec = WorkRecord.fromJson(Map<String, dynamic>.from(item));
+            if (rec.date.isNotEmpty) records.add(rec);
+          }
+        }
+      }
+
       var month = Pay.monthKey(DateTime.now());
-      final m = data['month'] as String?;
+      final m = data['month']?.toString();
       if (m != null && RegExp(r'^\d{4}-\d{2}$').hasMatch(m)) month = m;
-      final restDays =
-          (data['restDays'] as List? ?? []).map((e) => e.toString()).toSet();
-      final expenses = (data['expenses'] as List? ?? [])
-          .whereType<Map<String, dynamic>>()
-          .map(ExpenseRecord.fromJson)
-          .toList();
-      final updatedAt = (data['updatedAt'] as String?) ??
-          (data['exportedAt'] as String?) ??
+
+      final restDays = (data['restDays'] is List ? data['restDays'] as List : const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+
+      final expenses = <ExpenseRecord>[];
+      if (data['expenses'] is List) {
+        for (final item in data['expenses'] as List) {
+          if (item is Map) {
+            expenses.add(ExpenseRecord.fromJson(Map<String, dynamic>.from(item)));
+          }
+        }
+      }
+
+      final tasks = <TaskItem>[];
+      if (data['tasks'] is List) {
+        for (final item in data['tasks'] as List) {
+          if (item is Map) {
+            final task = TaskItem.fromJson(Map<String, dynamic>.from(item));
+            if (task.title.isNotEmpty) tasks.add(task);
+          }
+        }
+      }
+
+      final updatedAt = data['updatedAt']?.toString() ??
+          data['exportedAt']?.toString() ??
           '';
+
       return AppState(
         settings: settings,
         records: records,
         month: month,
         restDays: restDays,
         expenses: expenses,
+        tasks: tasks,
         updatedAt: updatedAt,
       );
     } catch (_) {
@@ -115,7 +187,7 @@ class Store {
     }
   }
 
-  /// 多端 WebDAV 智能合并（保护 v3.1 / v3.2 及未来版本记录不互相覆盖丢失）
+  /// 多端 WebDAV 智能合并（保护工时、休息日、开支与待办不互相覆盖丢失）
   static AppState smartMerge(AppState local, AppState remote) {
     // 1. 合并工时记录：按日期对齐，已完结(有 outTime)优先，其次按 id 较新者
     final recByDate = <String, WorkRecord>{};
@@ -134,7 +206,6 @@ class Store {
         } else if (!lDone && rDone) {
           // keep remote completed record
         } else {
-          // both completed or both ongoing: prefer newer id or longer note
           final lTs = int.tryParse(l.id) ?? 0;
           final rTs = int.tryParse(existing.id) ?? 0;
           if (lTs >= rTs) {
@@ -166,7 +237,31 @@ class Store {
     final mergedExpenses = expMap.values.toList()
       ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
 
-    // 4. 设置以整体 updatedAt 较新的一方为准
+    // 4. 合并待办任务（按 sourceHash / id 去重）
+    final taskMap = <String, TaskItem>{};
+    for (final t in remote.tasks) {
+      final k = t.sourceHash.isNotEmpty ? 'h_${t.sourceHash}' : t.id;
+      taskMap[k] = t;
+    }
+    for (final t in local.tasks) {
+      final k = t.sourceHash.isNotEmpty ? 'h_${t.sourceHash}' : t.id;
+      final ex = taskMap[k];
+      if (ex == null) {
+        taskMap[k] = t;
+      } else if (t.done && !ex.done) {
+        taskMap[k] = t;
+      } else if (t.createdAt.compareTo(ex.createdAt) >= 0) {
+        taskMap[k] = t;
+      }
+    }
+    final mergedTasks = taskMap.values.toList()
+      ..sort((a, b) {
+        if (a.done != b.done) return a.done ? 1 : -1;
+        final dc = b.date.compareTo(a.date);
+        return dc != 0 ? dc : a.time.compareTo(b.time);
+      });
+
+    // 5. 设置以整体 updatedAt 较新的一方为准
     final useRemoteSettings = remote.updatedAt.isNotEmpty &&
         remote.updatedAt.compareTo(local.updatedAt) > 0;
 
@@ -176,6 +271,7 @@ class Store {
       month: local.month.isNotEmpty ? local.month : remote.month,
       restDays: mergedRest,
       expenses: mergedExpenses,
+      tasks: mergedTasks,
       updatedAt: DateTime.now().toIso8601String(),
     );
   }
@@ -185,14 +281,15 @@ class Store {
     final prefs = await SharedPreferences.getInstance();
     state.updatedAt = DateTime.now().toIso8601String();
     final data = {
-      'schemaVersion': '2.2',
-      'version': '2.2',
+      'schemaVersion': '2.3',
+      'version': '2.3',
       'updatedAt': state.updatedAt,
       'settings': state.settings.toJson(),
       'records': state.records.map((r) => r.toJson()).toList(),
       'month': state.month,
       'restDays': state.restDays.toList(),
       'expenses': state.expenses.map((e) => e.toJson()).toList(),
+      'tasks': state.tasks.map((t) => t.toJson()).toList(),
     };
     await prefs.setString(_key, jsonEncode(data));
   }
@@ -254,7 +351,7 @@ class Store {
     } catch (_) {}
   }
 
-  /// 读取/写入外观主题模式（standard / nightshift / redline，兼容旧版 light / dark / system）
+  /// 读取/写入外观主题模式（standard / nightshift / redline）
   static Future<String> loadThemeMode() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -269,7 +366,7 @@ class Store {
     await prefs.setString(_themeModeKey, mode);
   }
 
-  /// 读取/写入首页佩丽卡立绘开关（endfield / minimal；自动迁移旧版 classic -> endfield）
+  /// 读取/写入首页佩丽卡立绘开关（endfield / minimal）
   static Future<String> loadMascotMode() async {
     try {
       final prefs = await SharedPreferences.getInstance();

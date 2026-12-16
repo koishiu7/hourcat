@@ -6,6 +6,7 @@ import '../ef/marks.dart';
 import '../ef/widgets.dart';
 import '../logic/pay.dart';
 import '../logic/i18n.dart';
+import '../logic/task.dart';
 import '../widgets/endfield_widgets.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -65,10 +66,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   children: [
-                    EfSectionHeader(
-                      en: 'SYSTEM PREFERENCES',
-                      title: tr.settingsTitle,
-                    ),
+                    EfSectionHeader(title: tr.settingsTitle),
                     const SizedBox(height: 12),
                     _buildAppearanceCard(pal, tr, c),
                     const SizedBox(height: 12),
@@ -91,7 +89,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 外观、语言与佩丽卡立绘开关（唯一控制入口，移除旧经典夏日主题）
   Widget _buildAppearanceCard(EndShiftColors pal, S tr, AppController c) {
     const langOptions = [
       ('en', 'English'),
@@ -110,9 +107,9 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EfSectionHeader(en: 'APPEARANCE', title: tr.appearanceTitle),
+          EfSectionHeader(title: tr.appearanceTitle),
           const SizedBox(height: 12),
-          _fieldLabel(pal, '01 // ${tr.languageLabel}'),
+          _fieldLabel(pal, tr.languageLabel),
           const SizedBox(height: 6),
           EfOptionGrid<String>(
             columns: 3,
@@ -121,7 +118,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onSelected: c.setLangMode,
           ),
           const SizedBox(height: 12),
-          _fieldLabel(pal, '02 // ${tr.themeLabel}'),
+          _fieldLabel(pal, tr.themeLabel),
           const SizedBox(height: 6),
           EfOptionGrid<String>(
             columns: 3,
@@ -166,7 +163,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 一键折叠五险一金、个税、专项附加扣除、补贴与其他扣款（严格等宽网格）
   Widget _buildDeductionCard(
     BuildContext context,
     EndShiftColors pal,
@@ -182,13 +178,17 @@ class _SettingsPageState extends State<SettingsPage> {
     ];
     final specialPresets = [
       (1500.0, tr.t('Rent +1500', '租房 +1500', '租房 +1500')),
-      (1000.0, tr.t('Mortg +1000', '房贷 +1000', '房貸 +1000')),
+      (1000.0, tr.t('Mortgage +1000', '房贷 +1000', '房貸 +1000')),
       (2000.0, tr.t('Child +2000', '子女 +2000', '子女 +2000')),
       (3000.0, tr.t('Elder +3000', '赡养 +3000', '贍養 +3000')),
     ];
 
+    final hfShort = tr.t('Fund', '公积金', '公積金');
+    final taxState = d.enableIncomeTax
+        ? tr.t('Tax On', '个税开', '個稅開')
+        : tr.t('Tax Off', '个税关', '個稅關');
     final summaryLine = d.enabled
-        ? '${tr.baseModeLabel(d.baseMode)} · HF ${(d.housingFundRate * 100).round()}% · ${d.enableIncomeTax ? "IIT ON" : "IIT OFF"}'
+        ? '${tr.baseModeLabel(d.baseMode)} · $hfShort ${(d.housingFundRate * 100).round()}% · $taxState'
         : tr.t('Disabled (Gross pay only)', '已关闭（仅计算税前应发）', '已關閉（僅計算稅前應發）');
 
     return EfBox(
@@ -202,10 +202,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: EfSectionHeader(
-                    en: 'SOCIAL & TAX',
-                    title: tr.dgDeductTitle,
-                  ),
+                  child: EfSectionHeader(title: tr.dgDeductTitle),
                 ),
                 EfSwitch(
                   value: d.enabled,
@@ -228,11 +225,11 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 6),
           Text(
             summaryLine,
-            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.4),
+            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.3),
           ),
           if (_deductionExpanded && d.enabled) ...[
             const SizedBox(height: 12),
-            _fieldLabel(pal, '01 // ${tr.t('REGION PRESET', '城市/地区预设', '城市/地區預設')}'),
+            _fieldLabel(pal, tr.t('Region Preset', '城市/地区预设', '城市/地區預設')),
             const SizedBox(height: 6),
             EfOptionGrid<String>(
               columns: 3,
@@ -250,15 +247,17 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 10),
             _switchRow(
               pal,
-              tr.t('Social Insurance (Pension 8% + Med + Unemp 0.2%)',
-                  '社保缴纳（养老 8% + 医疗 + 失业 0.2%）',
-                  '社保繳納（養老 8% + 醫療 + 失業 0.2%）'),
+              tr.t(
+                'Social Insurance (Pension 8% + Med + Unemp 0.2%)',
+                '社保缴纳（养老 8% + 医疗 + 失业 0.2%）',
+                '社保繳納（養老 8% + 醫療 + 失業 0.2%）',
+              ),
               d.enableSocialInsurance,
               (v) => c.updateDeduction(d.copyWith(enableSocialInsurance: v)),
             ),
             if (d.enableSocialInsurance) ...[
               const SizedBox(height: 8),
-              _fieldLabel(pal, tr.t('MEDICAL PLAN', '医保类型', '醫保類型')),
+              _fieldLabel(pal, tr.t('Medical Plan', '医保类型', '醫保類型')),
               const SizedBox(height: 6),
               EfOptionGrid<DongguanMedicalPlan>(
                 columns: 2,
@@ -305,7 +304,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 1,
                 title: tr.t('Pension Base', '养老缴费基数', '養老繳費基數'),
                 valueText: '¥${d.customPensionBase.round()}',
-                subtitle: 'Ref 5,521 – 27,603',
+                subtitle: tr.t('Ref 5,521 – 27,603', '参考范围 5,521 – 27,603', '參考範圍 5,521 – 27,603'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -320,7 +319,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 2,
                 title: tr.t('Medical Base', '医疗缴费基数', '醫療繳費基數'),
                 valueText: '¥${d.customMedicalBase.round()}',
-                subtitle: 'Ref 4,775 – 27,549',
+                subtitle: tr.t('Ref 4,775 – 27,549', '参考范围 4,775 – 27,549', '參考範圍 4,775 – 27,549'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -335,7 +334,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 3,
                 title: tr.t('Unemployment Base', '失业缴费基数', '失業繳費基數'),
                 valueText: '¥${d.customUnemploymentBase.round()}',
-                subtitle: 'Ref 2,300 – 27,702',
+                subtitle: tr.t('Ref 2,300 – 27,702', '参考范围 2,300 – 27,702', '參考範圍 2,300 – 27,702'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -350,7 +349,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 4,
                 title: tr.t('Housing Fund Base', '公积金缴存基数', '公積金繳存基數'),
                 valueText: '¥${d.customHousingFundBase.round()}',
-                subtitle: 'Ref 2,300 – 27,700',
+                subtitle: tr.t('Ref 2,300 – 27,700', '参考范围 2,300 – 27,700', '參考範圍 2,300 – 27,700'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -377,9 +376,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 1,
                 title: tr.t('Special Additional Deduction', '专项附加扣除（元/月）', '專項附加扣除（元/月）'),
                 valueText: Pay.money(d.specialAdditionalDeduction),
-                subtitle: tr.t('Rent / mortgage / child / elderly care',
-                    '租房 / 房贷 / 子女教育 / 赡养老人等免税额度',
-                    '租房 / 房貸 / 子女教育 / 贍養老人等免稅額度'),
+                subtitle: tr.t(
+                  'Rent / mortgage / child / elderly care',
+                  '租房 / 房贷 / 子女教育 / 赡养老人等免税额度',
+                  '租房 / 房貸 / 子女教育 / 贍養老人等免稅額度',
+                ),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -423,9 +424,11 @@ class _SettingsPageState extends State<SettingsPage> {
               index: 1,
               title: tr.allowanceRow,
               valueText: Pay.money(d.monthlyAllowance),
-              subtitle: tr.t('Meal / housing / attendance bonus (taxable)',
-                  '餐补 / 房补 / 全勤奖（计入应发）',
-                  '餐補 / 房補 / 全勤獎（計入應發）'),
+              subtitle: tr.t(
+                'Meal / housing / attendance bonus (taxable)',
+                '餐补 / 房补 / 全勤奖（计入应发）',
+                '餐補 / 房補 / 全勤獎（計入應發）',
+              ),
               onTap: () => _editNumberDialog(
                 context,
                 pal,
@@ -440,9 +443,11 @@ class _SettingsPageState extends State<SettingsPage> {
               index: 2,
               title: tr.otherDeductLabel,
               valueText: Pay.money(d.otherDeduction),
-              subtitle: tr.t('Dorm utilities / canteen (post-tax)',
-                  '宿舍水电 / 食堂 / 工会费等（税后扣除）',
-                  '宿舍水電 / 食堂 / 工會費等（稅後扣除）'),
+              subtitle: tr.t(
+                'Dorm utilities / canteen (post-tax)',
+                '宿舍水电 / 食堂 / 工会费等（税后扣除）',
+                '宿舍水電 / 食堂 / 工會費等（稅後扣除）',
+              ),
               onTap: () => _editNumberDialog(
                 context,
                 pal,
@@ -470,16 +475,18 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EfSectionHeader(en: 'SALARY', title: tr.salaryCardTitle),
+          EfSectionHeader(title: tr.salaryCardTitle),
           const SizedBox(height: 8),
           _valueTile(
             pal,
             index: 1,
             title: tr.t('Base Monthly Salary', '月度底薪', '月度底薪'),
             valueText: Pay.money(s.baseSalary),
-            subtitle: tr.t('Default 2,300 base + 2,700 performance',
-                '默认 2,300 基本工资 + 2,700 绩效',
-                '預設 2,300 基本工資 + 2,700 績效'),
+            subtitle: tr.t(
+              'Default 2,300 base + 2,700 performance',
+              '默认 2,300 基本工资 + 2,700 绩效',
+              '預設 2,300 基本工資 + 2,700 績效',
+            ),
             onTap: () => _editNumberDialog(
               context,
               pal,
@@ -494,9 +501,11 @@ class _SettingsPageState extends State<SettingsPage> {
             index: 2,
             title: tr.t('OT Calculation Base', '加班计算基数', '加班計算基數'),
             valueText: Pay.money(s.otBase),
-            subtitle: tr.t('Default minimum wage 2,300 CNY/mo',
-                '默认最低工资标准 2,300 元/月',
-                '預設最低工資標準 2,300 元/月'),
+            subtitle: tr.t(
+              'Default minimum wage 2,300 CNY/mo',
+              '默认最低工资标准 2,300 元/月',
+              '預設最低工資標準 2,300 元/月',
+            ),
             onTap: () => _editNumberDialog(
               context,
               pal,
@@ -523,7 +532,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 一键折叠班次预设与加班规则
   Widget _buildShiftAndOtCard(
     BuildContext context,
     EndShiftColors pal,
@@ -531,6 +539,9 @@ class _SettingsPageState extends State<SettingsPage> {
     AppController c,
     PaySettings s,
   ) {
+    final brkLbl = tr.t('Break', '午休', '午休');
+    final otLbl = tr.t('OT', '加班', '加班');
+    final minUnit = tr.t('m', '分', '分');
     return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -543,8 +554,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 Expanded(
                   child: EfSectionHeader(
-                    en: 'SHIFT & OVERTIME // 24H',
-                    title: '${tr.shiftCardTitle} / ${tr.otCardTitle}',
+                    title: '${tr.shiftCardTitle} · ${tr.otCardTitle}',
                   ),
                 ),
                 Icon(
@@ -559,8 +569,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${s.shiftAMIn}–${s.shiftPMOut} · BRK ${Pay.shiftBreakMinutes(s)}m · OT ${_minToHM(s.otStartMin)}+ (×${s.weekdayRate}/×${s.weekendRate}/×${s.holidayRate})',
-            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.3),
+            '${s.shiftAMIn}–${s.shiftPMOut} · $brkLbl ${Pay.shiftBreakMinutes(s)}$minUnit · $otLbl ${_minToHM(s.otStartMin)}+ (×${s.weekdayRate}/×${s.weekendRate}/×${s.holidayRate})',
+            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.2),
           ),
           if (_shiftOtExpanded) ...[
             const SizedBox(height: 12),
@@ -649,11 +659,13 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(tr.t('Min Unit', '最小单位', '最小單位'),
-                              style: TextStyle(fontSize: 10, color: pal.ink2)),
+                          Text(
+                            tr.t('Min Unit', '最小单位', '最小單位'),
+                            style: TextStyle(fontSize: 10, color: pal.ink2),
+                          ),
                           const SizedBox(height: 3),
                           Text(
-                            '${s.otUnitMin} min',
+                            '${s.otUnitMin} ${tr.t('min', '分钟', '分鐘')}',
                             style: EfMono.num(14.5, weight: FontWeight.w800, color: pal.ink),
                           ),
                         ],
@@ -667,18 +679,36 @@ class _SettingsPageState extends State<SettingsPage> {
             Row(
               children: [
                 Expanded(
-                  child: _rateBox(context, pal, tr, tr.t('Weekday', '平日倍数', '平日倍數'),
-                      s.weekdayRate, (v) => c.updateSettings(s.copyWith(weekdayRate: v))),
+                  child: _rateBox(
+                    context,
+                    pal,
+                    tr,
+                    tr.t('Weekday', '平日倍数', '平日倍數'),
+                    s.weekdayRate,
+                    (v) => c.updateSettings(s.copyWith(weekdayRate: v)),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _rateBox(context, pal, tr, tr.t('Weekend', '周末倍数', '週末倍數'),
-                      s.weekendRate, (v) => c.updateSettings(s.copyWith(weekendRate: v))),
+                  child: _rateBox(
+                    context,
+                    pal,
+                    tr,
+                    tr.t('Weekend', '周末倍数', '週末倍數'),
+                    s.weekendRate,
+                    (v) => c.updateSettings(s.copyWith(weekendRate: v)),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _rateBox(context, pal, tr, tr.t('Holiday', '节假日倍数', '節假日倍數'),
-                      s.holidayRate, (v) => c.updateSettings(s.copyWith(holidayRate: v))),
+                  child: _rateBox(
+                    context,
+                    pal,
+                    tr,
+                    tr.t('Holiday', '节假日倍数', '節假日倍數'),
+                    s.holidayRate,
+                    (v) => c.updateSettings(s.copyWith(holidayRate: v)),
+                  ),
                 ),
               ],
             ),
@@ -688,7 +718,6 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  /// 一键折叠 WebDAV 静默自动同步面板（兼容 v3.1+ Schema v2.2）
   Widget _buildWebDavCard(
     BuildContext context,
     EndShiftColors pal,
@@ -705,6 +734,8 @@ class _SettingsPageState extends State<SettingsPage> {
       ));
     }
 
+    final lastLabel = tr.t('Last sync', '上次同步', '上次同步');
+
     return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -716,10 +747,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: EfSectionHeader(
-                    en: 'WEBDAV // SCHEMA V2.2',
-                    title: tr.webDavTitle,
-                  ),
+                  child: EfSectionHeader(title: tr.webDavTitle),
                 ),
                 EfSwitch(
                   value: cfg.enabled,
@@ -742,9 +770,9 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 6),
           Text(
             cfg.lastSyncAt.isNotEmpty
-                ? '${tr.webDavSub} · LAST ${cfg.lastSyncAt.substring(0, 16).replaceFirst('T', ' ')}'
+                ? '${tr.webDavSub} · $lastLabel ${cfg.lastSyncAt.substring(0, 16).replaceFirst('T', ' ')}'
                 : tr.webDavSub,
-            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.3),
+            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
           ),
           if (_webDavExpanded) ...[
             const SizedBox(height: 12),
@@ -878,7 +906,7 @@ class _SettingsPageState extends State<SettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          EfSectionHeader(en: 'BACKUP & SYSTEM', title: tr.backupAboutTitle),
+          EfSectionHeader(title: tr.backupAboutTitle),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -895,9 +923,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(tr.t(
-                            'Schema v2.2 JSON backup copied to clipboard',
-                            'Schema v2.2 JSON 备份已复制到剪贴板',
-                            'Schema v2.2 JSON 備份已複製到剪貼簿',
+                            'JSON backup copied to clipboard (${c.records.length} shifts, ${c.tasks.length} tasks)',
+                            'JSON 备份已复制到剪贴板（${c.records.length} 条工时，${c.tasks.length} 条待办）',
+                            'JSON 備份已複製到剪貼簿（${c.records.length} 筆工時，${c.tasks.length} 筆待辦）',
                           )),
                         ),
                       );
@@ -928,12 +956,12 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 14),
           Text(
             tr.t(
-              'EndShift v3.2.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
-                  'Standard / Nightshift / Redline themes, embedded 7-day weather & astronomy, WebDAV silent sync (Schema v2.2 compatible with v3.1+), and smart multi-platform expense dedup.',
-              'EndShift v3.2.0 · 终末地瑞士平面工业工时与气象终端\n'
-                  '支持日间标准 / 夜班模式 / 临界红三态视觉、内嵌 7 日气象与天文系统、WebDAV 静默同步（兼容 v3.1+）与多平台开支智能去重。',
-              'EndShift v3.2.0 · 終末地瑞士平面工業工時與氣象終端\n'
-                  '支援日間標準 / 夜班模式 / 臨界紅三態視覺、內嵌 7 日氣象與天文系統、WebDAV 靜默同步（相容 v3.1+）與多平台開支智慧去重。',
+              'EndShift v3.3.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
+                  'Color-coded 7-day weather & astronomy, expandable calendar with daily tasks & SMS extraction, hardened WebDAV sync & JSON/CSV file import.',
+              'EndShift v3.3.0 · 终末地瑞士平面工业工时与气象终端\n'
+                  '支持气象语义色阶、可展开大日历与短信待办日志、静谧休息色、加固版 WebDAV 同步与本地 JSON/CSV 文件直接导入。',
+              'EndShift v3.3.0 · 終末地瑞士平面工業工時與氣象終端\n'
+                  '支援氣象語意色階、可展開大日曆與簡訊待辦日誌、靜謐休息色、加固版 WebDAV 同步與本地 JSON/CSV 檔案直接匯入。',
             ),
             style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.5),
           ),
@@ -945,7 +973,12 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _fieldLabel(EndShiftColors pal, String text) {
     return Text(
       text,
-      style: EfMono.tag(10, weight: FontWeight.w800, color: pal.ink2, letterSpacing: 0.8),
+      style: TextStyle(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w800,
+        color: pal.ink2,
+        letterSpacing: 0.3,
+      ),
     );
   }
 
@@ -1136,7 +1169,7 @@ class _SettingsPageState extends State<SettingsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              EfSectionHeader(en: 'PARAMETER // EDIT', title: title),
+              EfSectionHeader(title: title),
               const SizedBox(height: 12),
               TextField(
                 controller: ctrl,
@@ -1186,67 +1219,143 @@ class _SettingsPageState extends State<SettingsPage> {
     AppController c,
   ) {
     final ctrl = TextEditingController();
+    String? pickedName;
     showDialog(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: pal.panel,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.zero,
-          side: BorderSide(color: pal.ink),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              EfSectionHeader(en: 'RESTORE // JSON', title: tr.btnImport),
-              const SizedBox(height: 10),
-              TextField(
-                controller: ctrl,
-                maxLines: 6,
-                style: EfMono.num(11, weight: FontWeight.w500, color: pal.ink),
-                decoration: InputDecoration(
-                  hintText: tr.t('Paste v2.0 / v2.1 / v2.2 backup JSON...',
-                      '粘贴 v2.0 / v2.1 / v2.2 备份 JSON...',
-                      '貼上 v2.0 / v2.1 / v2.2 備份 JSON...'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => Dialog(
+          backgroundColor: pal.panel,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.zero,
+            side: BorderSide(color: pal.ink),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                EfSectionHeader(title: tr.btnImport),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.t('Pick File', '选择文件', '選擇檔案'),
+                        icon: Icons.folder_open_outlined,
+                        style: EfActionStyle.secondary,
+                        height: 36,
+                        onTap: () async {
+                          final picked = await NativeBridge.pickTextFile();
+                          if (picked.ok && picked.content.isNotEmpty) {
+                            ctrl.text = picked.content;
+                            setDlgState(() => pickedName = picked.name);
+                          } else if (!picked.cancelled && ctx.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  picked.error ??
+                                      tr.t('Failed to read file', '文件读取失败', '檔案讀取失敗'),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.t('Paste', '粘贴剪贴板', '貼上剪貼簿'),
+                        icon: Icons.content_paste_outlined,
+                        style: EfActionStyle.secondary,
+                        height: 36,
+                        onTap: () async {
+                          final clip = await Clipboard.getData(Clipboard.kTextPlain);
+                          if (clip?.text != null) {
+                            ctrl.text = clip!.text!;
+                            setDlgState(() => pickedName = null);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: EfChamferButton(
-                      label: tr.cancel,
-                      style: EfActionStyle.secondary,
-                      height: 40,
-                      onTap: () => Navigator.pop(ctx),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: EfChamferButton(
-                      label: tr.confirm,
-                      style: EfActionStyle.primary,
-                      height: 40,
-                      onTap: () async {
-                        final ok = await c.importBackup(ctrl.text.trim());
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ok
-                                  ? tr.t('Backup restored successfully', '备份已恢复', '備份已還原')
-                                  : tr.t('Invalid backup JSON', '备份格式无效', '備份格式無效')),
-                            ),
-                          );
-                        }
-                      },
-                    ),
+                if (pickedName != null && pickedName!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${tr.t('Selected', '已选文件', '已選檔案')}: $pickedName',
+                    style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
-              ),
-            ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: ctrl,
+                  maxLines: 6,
+                  style: EfMono.num(11, weight: FontWeight.w500, color: pal.ink),
+                  decoration: InputDecoration(
+                    hintText: tr.t(
+                      'Paste v2.0–v2.3 backup JSON or pick a .json file...',
+                      '粘贴 v2.0–v2.3 备份 JSON，或点击上方直接选择 .json 文件...',
+                      '貼上 v2.0–v2.3 備份 JSON，或點擊上方直接選擇 .json 檔案...',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.cancel,
+                        style: EfActionStyle.secondary,
+                        height: 40,
+                        onTap: () => Navigator.pop(ctx),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EfChamferButton(
+                        label: tr.confirm,
+                        style: EfActionStyle.primary,
+                        height: 40,
+                        onTap: () async {
+                          final res = await c.importBackupDetailed(ctrl.text);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (context.mounted) {
+                            final jumpNote = res.jumpedMonth != null
+                                ? tr.t(
+                                    ' · Jumped to ${res.jumpedMonth}',
+                                    ' · 已切换到 ${res.jumpedMonth}',
+                                    ' · 已切換到 ${res.jumpedMonth}',
+                                  )
+                                : '';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  res.ok
+                                      ? tr.t(
+                                          'Restored ${res.recordsCount} shifts, ${res.expensesCount} expenses, ${res.tasksCount} tasks$jumpNote',
+                                          '已恢复 ${res.recordsCount} 条工时、${res.expensesCount} 笔开支、${res.tasksCount} 条待办$jumpNote',
+                                          '已還原 ${res.recordsCount} 筆工時、${res.expensesCount} 筆開支、${res.tasksCount} 筆待辦$jumpNote',
+                                        )
+                                      : tr.t(
+                                          'Import failed: ${res.error}',
+                                          '导入失败：${res.error}',
+                                          '匯入失敗：${res.error}',
+                                        ),
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1273,12 +1382,14 @@ class _SettingsPageState extends State<SettingsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              EfSectionHeader(en: 'WARNING // CLEAR ALL', title: tr.btnClearAll),
+              EfSectionHeader(title: tr.btnClearAll),
               const SizedBox(height: 10),
               Text(
-                tr.t('This removes all local shift records. Export a backup first if needed.',
-                    '此操作将清空本机全部工时记录，建议先导出备份或开启 WebDAV 同步。',
-                    '此操作將清空本機全部工時記錄，建議先匯出備份或開啟 WebDAV 同步。'),
+                tr.t(
+                  'This removes all local shift records. Export a backup first if needed.',
+                  '此操作将清空本机全部工时记录，建议先导出备份或开启 WebDAV 同步。',
+                  '此操作將清空本機全部工時記錄，建議先匯出備份或開啟 WebDAV 同步。',
+                ),
                 style: TextStyle(fontSize: 12, color: pal.ink2, height: 1.45),
               ),
               const SizedBox(height: 14),

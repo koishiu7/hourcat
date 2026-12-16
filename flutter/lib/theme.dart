@@ -1,5 +1,5 @@
-/// EndShift v3.2 · Swiss-Industrial Endfield Design System
-/// Three-state single-accent signature:
+/// EndShift v3.3 · Swiss-Industrial Endfield Design System
+/// Three-state single-accent signature + calm semantic Rest & Weather palette:
 /// - Standard: Cool Paper #F4F5F7 + Acid Yellow #FFFA00
 /// - Nightshift: Matte Charcoal #0A0C0F + Fluorescent Green #B6FF00
 /// - Redline: Matte Charcoal #0A0C0F + Alert Red #FF2E3B
@@ -25,6 +25,11 @@ class EndShiftColors extends ThemeExtension<EndShiftColors> {
     required this.onSignal,
     required this.danger,
     required this.onDanger,
+    required this.restAccent,
+    required this.restBg,
+    required this.weatherRain,
+    required this.weatherSun,
+    required this.weatherGood,
   });
 
   final bool isDark;
@@ -41,6 +46,15 @@ class EndShiftColors extends ThemeExtension<EndShiftColors> {
   final Color onSignal;
   final Color danger;
   final Color onDanger;
+
+  /// Calm slate-teal semantic palette for Rest days / Rest button
+  final Color restAccent;
+  final Color restBg;
+
+  /// Restrained semantic colors for Weather charts & icons
+  final Color weatherRain;
+  final Color weatherSun;
+  final Color weatherGood;
 
   bool get isOverload => isRedline;
 
@@ -60,6 +74,11 @@ class EndShiftColors extends ThemeExtension<EndShiftColors> {
     onSignal: Color(0xFF141414),
     danger: Color(0xFFD92626),
     onDanger: Color(0xFFFFFFFF),
+    restAccent: Color(0xFF0D9488),
+    restBg: Color(0xFFE6F6F4),
+    weatherRain: Color(0xFF0284C7),
+    weatherSun: Color(0xFFD97706),
+    weatherGood: Color(0xFF16A34A),
   );
 
   /// Nightshift（夜班模式）：哑光深炭黑底 #0A0C0F + 单亮色荧光绿 #B6FF00
@@ -78,6 +97,11 @@ class EndShiftColors extends ThemeExtension<EndShiftColors> {
     onSignal: Color(0xFF0A0C0F),
     danger: Color(0xFFFF2E3B),
     onDanger: Color(0xFFFFFFFF),
+    restAccent: Color(0xFF2DD4BF),
+    restBg: Color(0xFF0F2A29),
+    weatherRain: Color(0xFF38BDF8),
+    weatherSun: Color(0xFFFBBF24),
+    weatherGood: Color(0xFF4ADE80),
   );
 
   /// Redline（临界红）：哑光深炭黑底 #0A0C0F + 单亮色警示红 #FF2E3B
@@ -96,6 +120,11 @@ class EndShiftColors extends ThemeExtension<EndShiftColors> {
     onSignal: Color(0xFFFFFFFF),
     danger: Color(0xFFFF2E3B),
     onDanger: Color(0xFFFFFFFF),
+    restAccent: Color(0xFF2DD4BF),
+    restBg: Color(0xFF0F2A29),
+    weatherRain: Color(0xFF38BDF8),
+    weatherSun: Color(0xFFFBBF24),
+    weatherGood: Color(0xFF4ADE80),
   );
 
   static const nightshiftOverload = redline;
@@ -149,7 +178,7 @@ abstract final class EfMono {
     double size, {
     FontWeight weight = FontWeight.w700,
     Color? color,
-    double letterSpacing = 1.2,
+    double letterSpacing = 1.0,
   }) =>
       TextStyle(
         fontFamily: 'monospace',
@@ -248,7 +277,7 @@ class AppTheme {
           side: BorderSide(color: c.rule, width: 1),
         ),
       ),
-      extensions: [ef, c],
+      extensions: [c, ef],
     );
   }
 }

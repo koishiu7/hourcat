@@ -1,7 +1,6 @@
-/// EndShift v3.2 · Native-Grade Embedded Weather System & City Selector
-/// Essential atmospheric & astronomical telemetry only (no lifestyle indices / pollen):
-/// Temp + Feels + ΔT, 24H Hourly strip, 7-Day expandable forecast with range bars,
-/// tappable Humidity/Dew Point, Visibility, Pressure, Wind Compass, and Solar Arc + Moon Phase.
+/// EndShift v3.3 · Native-Grade Embedded Weather System & City Selector
+/// Restrained semantic color coding (sky-blue rain/humidity, cool-to-warm temp gradients,
+/// spectrum telemetry bars, warm amber solar arc) in Swiss-industrial Endfield geometry.
 library;
 
 import 'dart:math' as math;
@@ -31,6 +30,33 @@ IconData weatherIconData(String key) {
     default:
       return Icons.wb_cloudy_outlined;
   }
+}
+
+/// 克制的天气语义色：不破坏工业美感，清晰区分晴/雨/雪/雷/阴
+Color weatherIconColor(EndShiftColors pal, String key) {
+  switch (key) {
+    case 'sun':
+      return pal.weatherSun;
+    case 'rain':
+      return pal.weatherRain;
+    case 'snow':
+      return pal.isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1);
+    case 'storm':
+      return pal.isDark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED);
+    case 'fog':
+    case 'cloud':
+    default:
+      return pal.ink2;
+  }
+}
+
+/// 温度区间语义渐变色（低温冷青蓝 -> 舒适绿青 -> 温暖琥珀 -> 炎热橙红）
+Color _tempColor(double temp, bool isDark) {
+  if (temp <= 8) return isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+  if (temp <= 16) return isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0D9488);
+  if (temp <= 25) return isDark ? const Color(0xFFFACC15) : const Color(0xFFD97706);
+  if (temp <= 31) return isDark ? const Color(0xFFFB923C) : const Color(0xFFEA580C);
+  return isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
 }
 
 /// 完整内嵌气象系统弹层（顺滑 DraggableScrollableSheet，每项参数均可点击下钻详情）
@@ -98,9 +124,19 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                       Row(
                         children: [
                           Expanded(
-                            child: EfSectionHeader(
-                              en: 'METEO // ${c.cityInfo.lat.toStringAsFixed(2)}°N ${c.cityInfo.lon.toStringAsFixed(2)}°E',
-                              title: c.city,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                EfSectionHeader(title: c.city),
+                                const SizedBox(height: 2),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 11),
+                                  child: Text(
+                                    '${c.cityInfo.lat.toStringAsFixed(2)}°N · ${c.cityInfo.lon.toStringAsFixed(2)}°E',
+                                    style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.4),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           _iconBtn(
@@ -158,12 +194,14 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  w.fromCache ? 'OFFLINE CACHE' : 'OPEN-METEO LIVE',
-                                  style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.8),
+                                  w.fromCache
+                                      ? tr.t('Offline Cache', '离线缓存', '離線快取')
+                                      : tr.t('Live Data', '实时气象', '即時氣象'),
+                                  style: TextStyle(fontSize: 10, color: pal.ink2, fontWeight: FontWeight.w600),
                                 ),
                                 Text(
-                                  'UPD ${Pay.pad2(w.updatedAt.hour)}:${Pay.pad2(w.updatedAt.minute)} · ${tr.weatherTapDetail}',
-                                  style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.4),
+                                  '${Pay.pad2(w.updatedAt.hour)}:${Pay.pad2(w.updatedAt.minute)} · ${tr.weatherTapDetail}',
+                                  style: TextStyle(fontSize: 10, color: pal.ink2),
                                 ),
                               ],
                             ),
@@ -243,6 +281,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
 
   Widget _buildHeroCard(EndShiftColors pal, S tr, Weather w) {
     final dt = w.todayTempRange;
+    final condColor = weatherIconColor(pal, w.iconKey);
     return EfBox(
       showTopAccent: true,
       padding: const EdgeInsets.all(16),
@@ -278,7 +317,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w800,
-                                color: pal.ink,
+                                color: condColor == pal.ink2 ? pal.ink : condColor,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -286,7 +325,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                             const SizedBox(height: 3),
                             Text(
                               '${tr.weatherFeels} ${w.feels.round()}°',
-                              style: EfMono.tag(10.5, color: pal.ink2, letterSpacing: 0.4),
+                              style: TextStyle(fontSize: 11.5, color: pal.ink2, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -300,22 +339,36 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                   runSpacing: 6,
                   children: [
                     if (w.todayMin != null && w.todayMax != null)
-                      _badge(
+                      _colorBadge(
                         pal,
-                        'L ${w.todayMin!.round()}° / H ${w.todayMax!.round()}°',
-                        false,
+                        tr.t(
+                          'Low ${w.todayMin!.round()}° · High ${w.todayMax!.round()}°',
+                          '最低 ${w.todayMin!.round()}° · 最高 ${w.todayMax!.round()}°',
+                          '最低 ${w.todayMin!.round()}° · 最高 ${w.todayMax!.round()}°',
+                        ),
+                        fg: pal.ink,
+                        bg: pal.subPanel,
+                        border: pal.rule,
                       ),
                     if (dt != null)
-                      _badge(
+                      _colorBadge(
                         pal,
-                        'ΔT ${dt.toStringAsFixed(0)}°C',
-                        true,
+                        '${tr.weatherDeltaT} ${dt.toStringAsFixed(0)}°',
+                        fg: pal.weatherSun,
+                        bg: pal.weatherSun.withValues(alpha: 0.12),
+                        border: pal.weatherSun.withValues(alpha: 0.45),
                       ),
                     if (w.todayPrecipProb != null)
-                      _badge(
+                      _colorBadge(
                         pal,
-                        'RAIN ${w.todayPrecipProb}%',
-                        false,
+                        tr.t(
+                          'Rain ${w.todayPrecipProb}%',
+                          '降水 ${w.todayPrecipProb}%',
+                          '降水 ${w.todayPrecipProb}%',
+                        ),
+                        fg: pal.weatherRain,
+                        bg: pal.weatherRain.withValues(alpha: 0.12),
+                        border: pal.weatherRain.withValues(alpha: 0.45),
                       ),
                   ],
                 ),
@@ -327,36 +380,43 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: pal.subPanel,
-              border: Border.all(color: pal.rule),
+              color: condColor.withValues(alpha: 0.12),
+              border: Border.all(color: condColor.withValues(alpha: 0.45)),
             ),
-            child: Icon(weatherIconData(w.iconKey), size: 32, color: pal.ink),
+            child: Icon(weatherIconData(w.iconKey), size: 32, color: condColor),
           ),
         ],
       ),
     );
   }
 
-  Widget _badge(EndShiftColors pal, String text, bool highlight) {
+  Widget _colorBadge(
+    EndShiftColors pal,
+    String text, {
+    required Color fg,
+    required Color bg,
+    required Color border,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: highlight ? pal.signal : pal.subPanel,
-        border: Border.all(color: highlight ? pal.signal : pal.rule),
+        color: bg,
+        border: Border.all(color: border),
       ),
       child: Text(
         text,
-        style: EfMono.tag(
-          10,
-          weight: FontWeight.w800,
-          color: highlight ? pal.onSignal : pal.ink,
-          letterSpacing: 0.4,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
         ),
       ),
     );
   }
 
   Widget _buildCommuteBanner(EndShiftColors pal, S tr, Weather w) {
+    final rainProb = w.todayPrecipProb ?? 0;
+    final barColor = (w.code >= 51 || rainProb >= 55) ? pal.weatherRain : pal.weatherGood;
     return Container(
       decoration: BoxDecoration(
         color: pal.panel,
@@ -368,11 +428,16 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
           children: [
             Container(
               width: 24,
-              color: pal.signal,
+              color: barColor,
               alignment: Alignment.center,
-              child: Text(
+              child: const Text(
                 '!',
-                style: EfMono.num(13, weight: FontWeight.w900, color: pal.onSignal),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
               ),
             ),
             Expanded(
@@ -400,13 +465,10 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '// 24H HOURLY · ${tr.weatherHourly}',
-            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 1.0),
-          ),
+          EfSectionHeader(title: tr.weatherHourly),
           const SizedBox(height: 10),
           SizedBox(
-            height: 86,
+            height: 88,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               physics: const BouncingScrollPhysics(),
@@ -415,29 +477,38 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
               itemBuilder: (_, idx) {
                 final h = w.hourly[idx];
                 final isNow = idx == 0;
+                final iconCol = isNow ? pal.onSignal : weatherIconColor(pal, h.iconKey);
+                final rainCol = isNow
+                    ? pal.onSignal.withValues(alpha: 0.85)
+                    : (h.precipProb >= 40 ? pal.weatherRain : pal.ink2);
                 return Container(
-                  width: 56,
+                  width: 58,
                   padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
                   decoration: BoxDecoration(
                     color: isNow ? pal.signal : pal.subPanel,
-                    border: Border.all(color: isNow ? pal.signal : pal.rule),
+                    border: Border.all(
+                      color: isNow
+                          ? pal.signal
+                          : (h.precipProb >= 50
+                              ? pal.weatherRain.withValues(alpha: 0.4)
+                              : pal.rule),
+                    ),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        isNow ? 'NOW' : h.hourLabel,
-                        style: EfMono.tag(
-                          9,
-                          weight: FontWeight.w800,
+                        isNow ? tr.t('Now', '现在', '現在') : h.hourLabel,
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
                           color: isNow ? pal.onSignal : pal.ink2,
-                          letterSpacing: 0.2,
                         ),
                       ),
                       Icon(
                         weatherIconData(h.iconKey),
                         size: 16,
-                        color: isNow ? pal.onSignal : pal.ink,
+                        color: iconCol,
                       ),
                       Text(
                         '${h.temp.round()}°',
@@ -451,9 +522,8 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                         h.precipProb >= 15 ? '${h.precipProb}%' : '—',
                         style: EfMono.tag(
                           8.5,
-                          color: isNow
-                              ? pal.onSignal.withValues(alpha: 0.8)
-                              : pal.ink2,
+                          weight: FontWeight.w700,
+                          color: rainCol,
                           letterSpacing: 0.1,
                         ),
                       ),
@@ -483,10 +553,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '// 7-DAY FORECAST · ${tr.weather7Day}',
-            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 1.0),
-          ),
+          EfSectionHeader(title: tr.weather7Day),
           const SizedBox(height: 8),
           for (int i = 0; i < days.length; i++) ...[
             if (i > 0) Divider(height: 1, color: pal.rule),
@@ -508,6 +575,9 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     final expanded = _expandedDayIndex == index;
     final startFrac = ((day.tempMin - weekMin) / span).clamp(0.0, 0.9);
     final widthFrac = ((day.tempMax - day.tempMin) / span).clamp(0.1, 1.0 - startFrac);
+    final iconCol = weatherIconColor(pal, day.iconKey);
+    final lowCol = _tempColor(day.tempMin, pal.isDark);
+    final highCol = _tempColor(day.tempMax, pal.isDark);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -531,13 +601,18 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                     ),
                   ),
                 ),
-                Icon(weatherIconData(day.iconKey), size: 17, color: pal.ink),
+                Icon(weatherIconData(day.iconKey), size: 17, color: iconCol),
                 const SizedBox(width: 6),
                 SizedBox(
                   width: 30,
                   child: Text(
                     day.precipProb >= 15 ? '${day.precipProb}%' : '',
-                    style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.1),
+                    style: EfMono.tag(
+                      9.5,
+                      weight: FontWeight.w700,
+                      color: day.precipProb >= 40 ? pal.weatherRain : pal.ink2,
+                      letterSpacing: 0.1,
+                    ),
                   ),
                 ),
                 SizedBox(
@@ -545,7 +620,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                   child: Text(
                     '${day.tempMin.round()}°',
                     textAlign: TextAlign.right,
-                    style: EfMono.num(11.5, weight: FontWeight.w600, color: pal.ink2),
+                    style: EfMono.num(11.5, weight: FontWeight.w700, color: lowCol),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -559,9 +634,13 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                         alignment: Alignment.centerLeft,
                         child: Container(
                           margin: EdgeInsets.only(left: totalW * startFrac),
-                          width: (totalW * widthFrac).clamp(6.0, totalW),
+                          width: (totalW * widthFrac).clamp(8.0, totalW),
                           height: 6,
-                          color: index == 0 ? pal.signal : pal.ink,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [lowCol, highCol],
+                            ),
+                          ),
                         ),
                       );
                     },
@@ -593,18 +672,18 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink),
                     ),
                     Text(
-                      'ΔT ${day.tempRange.toStringAsFixed(1)}°C',
-                      style: EfMono.tag(10, color: pal.ink2),
+                      '${tr.weatherDeltaT} ${day.tempRange.toStringAsFixed(1)}°C',
+                      style: TextStyle(fontSize: 10.5, color: pal.ink2),
                     ),
                     if (day.windMax != null)
                       Text(
-                        'MAX WIND ${day.windMax!.toStringAsFixed(1)} km/h',
-                        style: EfMono.tag(10, color: pal.ink2),
+                        '${tr.t('Max Wind', '最大风速', '最大風速')} ${day.windMax!.toStringAsFixed(1)} km/h',
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2),
                       ),
                     if (day.sunrise != null && day.sunset != null)
                       Text(
-                        '☀ ${day.sunrise}–${day.sunset}',
-                        style: EfMono.tag(10, color: pal.ink2),
+                        '${tr.weatherSunrise} ${day.sunrise} · ${tr.weatherSunset} ${day.sunset}',
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2),
                       ),
                   ],
                 ),
@@ -616,7 +695,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     );
   }
 
-  /// 2×2 核心大气参数网格：湿度+露点、能见度、气压、风向罗盘+风速（每项可点击看详情）
+  /// 2×2 核心大气参数网格：纯单语标题 + 语义光谱指示条（点击查看详情）
   Widget _buildTelemetryGrid(
     BuildContext ctx,
     EndShiftColors pal,
@@ -624,9 +703,17 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     Weather w,
   ) {
     final dew = w.effectiveDewPoint;
+    final visKm = w.visibilityKm ?? 10.0;
     final visStr = w.visibilityKm != null ? '${w.visibilityKm!.toStringAsFixed(1)} km' : '—';
+    final pressVal = w.pressureMsl ?? 1013.2;
     final pressStr = w.pressureMsl != null ? '${w.pressureMsl!.round()} hPa' : '—';
+    final windVal = w.wind ?? 0.0;
     final windStr = w.wind != null ? '${w.wind!.toStringAsFixed(1)} km/h' : '—';
+
+    final humFrac = (w.humidity / 100.0).clamp(0.0, 1.0);
+    final visFrac = (visKm / 24.0).clamp(0.0, 1.0);
+    final pressFrac = ((pressVal - 985.0) / 55.0).clamp(0.0, 1.0);
+    final windFrac = (windVal / 45.0).clamp(0.0, 1.0);
 
     return Column(
       children: [
@@ -635,16 +722,22 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
             Expanded(
               child: _metricTile(
                 pal,
-                tag: '01 // HUMIDITY',
+                icon: Icons.water_drop_outlined,
+                accentColor: pal.weatherRain,
                 title: tr.weatherHumidity,
                 value: '${w.humidity}%',
                 sub: '${tr.weatherDewPoint} ${dew.round()}°C',
+                barFraction: humFrac,
+                barColors: const [Color(0xFF94A3B8), Color(0xFF38BDF8), Color(0xFF0284C7)],
                 onTap: () => _showMetricDetail(
                   ctx,
                   pal,
                   tr,
-                  enTag: 'HUMIDITY & DEW POINT',
                   title: tr.weatherHumidity,
+                  accentColor: pal.weatherRain,
+                  chartValues: w.hourly.isNotEmpty
+                      ? w.hourly.take(12).map((h) => (w.humidity + (h.precipProb - 50) * 0.25).clamp(20.0, 100.0)).toList()
+                      : null,
                   rows: [
                     (tr.weatherHumidity, '${w.humidity}%'),
                     (tr.weatherDewPoint, '${dew.toStringAsFixed(1)} °C'),
@@ -652,9 +745,9 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                     (
                       tr.t('Air Comfort', '体感状态', '體感狀態'),
                       w.humidity >= 75
-                          ? tr.t('Humid / Muggy', '偏潮湿', '偏潮濕')
+                          ? tr.t('Humid', '偏潮湿', '偏潮濕')
                           : (w.humidity <= 35
-                              ? tr.t('Dry Air', '空气偏干', '空氣偏乾')
+                              ? tr.t('Dry', '空气偏干', '空氣偏乾')
                               : tr.t('Comfortable', '湿度适中', '濕度適中')),
                     ),
                   ],
@@ -665,18 +758,21 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
             Expanded(
               child: _metricTile(
                 pal,
-                tag: '02 // VISIBILITY',
+                icon: Icons.visibility_outlined,
+                accentColor: pal.weatherGood,
                 title: tr.weatherVisibility,
                 value: visStr,
                 sub: w.cloudCover != null
-                    ? 'CLOUD ${w.cloudCover}%'
+                    ? '${tr.t('Cloud', '云量', '雲量')} ${w.cloudCover}%'
                     : tr.weatherDesc(w.code),
+                barFraction: visFrac,
+                barColors: const [Color(0xFFF59E0B), Color(0xFF2DD4BF), Color(0xFF22C55E)],
                 onTap: () => _showMetricDetail(
                   ctx,
                   pal,
                   tr,
-                  enTag: 'OPTICAL VISIBILITY',
                   title: tr.weatherVisibility,
+                  accentColor: pal.weatherGood,
                   rows: [
                     (tr.weatherVisibility, visStr),
                     (
@@ -685,7 +781,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                     ),
                     (
                       tr.t('Road Clarity', '通勤视线', '通勤視線'),
-                      (w.visibilityKm ?? 10) >= 10
+                      visKm >= 10
                           ? tr.t('Clear (>10 km)', '视野清晰', '視野清晰')
                           : tr.t('Reduced — drive carefully', '能见度偏低，注意慢行', '能見度偏低，注意慢行'),
                     ),
@@ -701,20 +797,23 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
             Expanded(
               child: _metricTile(
                 pal,
-                tag: '03 // PRESSURE',
+                icon: Icons.speed_outlined,
+                accentColor: pal.weatherSun,
                 title: tr.weatherPressure,
                 value: pressStr,
-                sub: (w.pressureMsl ?? 1013) >= 1016
+                sub: pressVal >= 1016
                     ? tr.t('High · Stable', '偏高 · 稳定', '偏高 · 穩定')
-                    : ((w.pressureMsl ?? 1013) <= 1006
+                    : (pressVal <= 1006
                         ? tr.t('Low · Rain likely', '偏低 · 易降水', '偏低 · 易降水')
-                        : tr.t('Standard 1013 hPa', '标准大气压附近', '標準大氣壓附近')),
+                        : tr.t('Normal', '气压平稳', '氣壓平穩')),
+                barFraction: pressFrac,
+                barColors: const [Color(0xFF38BDF8), Color(0xFF22C55E), Color(0xFFF59E0B)],
                 onTap: () => _showMetricDetail(
                   ctx,
                   pal,
                   tr,
-                  enTag: 'SEA-LEVEL BAROMETER',
                   title: tr.weatherPressure,
+                  accentColor: pal.weatherSun,
                   rows: [
                     (tr.weatherPressure, pressStr),
                     (tr.t('Standard Ref', '海平面标准值', '海平面標準值'), '1013.2 hPa'),
@@ -736,8 +835,8 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                   ctx,
                   pal,
                   tr,
-                  enTag: 'WIND VECTOR & GUSTS',
                   title: tr.weatherWind,
+                  accentColor: pal.weatherRain,
                   rows: [
                     (tr.t('Speed', '持续风速', '持續風速'), windStr),
                     (
@@ -750,52 +849,66 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                     ),
                   ],
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '04 // WIND',
-                            style: EfMono.tag(8.5, color: pal.ink2, letterSpacing: 0.7),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.air_sharp, size: 12, color: pal.weatherRain),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      tr.weatherWind,
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink2),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  windStr,
+                                  style: EfMono.num(16, weight: FontWeight.w900, color: pal.ink),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${w.windCompass} ${w.windDirection ?? '—'}°',
+                                style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            tr.weatherWind,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink2),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 6),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              windStr,
-                              style: EfMono.num(16, weight: FontWeight.w900, color: pal.ink),
+                        ),
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: CustomPaint(
+                            painter: _CompassPainter(
+                              degrees: (w.windDirection ?? 0).toDouble(),
+                              ink: pal.ink,
+                              rule: pal.rule,
+                              accent: pal.weatherRain,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${w.windCompass} ${w.windDirection ?? '—'}°',
-                            style: EfMono.tag(9.5, color: pal.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(
-                      width: 42,
-                      height: 42,
-                      child: CustomPaint(
-                        painter: _CompassPainter(
-                          degrees: (w.windDirection ?? 0).toDouble(),
-                          ink: pal.ink,
-                          rule: pal.rule,
-                          signal: pal.signal,
                         ),
-                      ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _SpectrumBar(
+                      fraction: windFrac,
+                      colors: const [Color(0xFF22C55E), Color(0xFFFACC15), Color(0xFFFB923C), Color(0xFFEF4444)],
+                      dotBorder: pal.panel,
                     ),
                   ],
                 ),
@@ -809,10 +922,13 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
 
   Widget _metricTile(
     EndShiftColors pal, {
-    required String tag,
+    required IconData icon,
+    required Color accentColor,
     required String title,
     required String value,
     required String sub,
+    required double barFraction,
+    required List<Color> barColors,
     required VoidCallback onTap,
   }) {
     return EfBox(
@@ -821,13 +937,19 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(tag, style: EfMono.tag(8.5, color: pal.ink2, letterSpacing: 0.7)),
-          const SizedBox(height: 2),
-          Text(
-            title,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink2),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          Row(
+            children: [
+              Icon(icon, size: 12.5, color: accentColor),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink2),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           FittedBox(
@@ -841,16 +963,22 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
           const SizedBox(height: 3),
           Text(
             sub,
-            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.3),
+            style: TextStyle(fontSize: 10.5, color: pal.ink2),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 8),
+          _SpectrumBar(
+            fraction: barFraction,
+            colors: barColors,
+            dotBorder: pal.panel,
           ),
         ],
       ),
     );
   }
 
-  /// 天文卡片：日出/日落太阳弧线 + 昼长 + 实时月相（点击可查看详情）
+  /// 天文卡片：日出/日落暖琥珀太阳弧线 + 昼长 + 实时月相
   Widget _buildAstronomyCard(
     BuildContext ctx,
     EndShiftColors pal,
@@ -866,7 +994,6 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     final (moonIdx, moonIllum) = Weather.moonPhaseFor(DateTime.now());
     final moonLabel = tr.moonPhaseName(moonIdx);
 
-    // Calculate current sun progress along arc (0.0 .. 1.0)
     final now = DateTime.now();
     final nowMin = now.hour * 60 + now.minute;
     final riseMin = Pay.toMinutes(rise) ?? 415;
@@ -881,8 +1008,8 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
         ctx,
         pal,
         tr,
-        enTag: 'SOLAR & LUNAR EPHEMERIS',
         title: tr.weatherAstronomy,
+        accentColor: pal.weatherSun,
         rows: [
           (tr.weatherSunrise, rise),
           (tr.weatherSunset, set),
@@ -896,13 +1023,10 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '// 05 · ${tr.weatherAstronomy}',
-                style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.8),
-              ),
+              EfSectionHeader(title: tr.weatherAstronomy),
               Text(
                 '$moonLabel · $moonIllum%',
-                style: EfMono.tag(9.5, weight: FontWeight.w800, color: pal.ink),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.ink2),
               ),
             ],
           ),
@@ -915,7 +1039,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                 isDay: w.isDay,
                 ink: pal.ink,
                 rule: pal.rule,
-                signal: pal.signal,
+                sunColor: pal.weatherSun,
               ),
             ),
           ),
@@ -926,7 +1050,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
               Text('${tr.weatherSunrise} $rise', style: EfMono.num(11.5, color: pal.ink)),
               Text(
                 '${tr.weatherDaylight} ${Pay.durationText(daylightMin)}',
-                style: EfMono.tag(10, color: pal.ink2),
+                style: TextStyle(fontSize: 10.5, color: pal.ink2),
               ),
               Text('${tr.weatherSunset} $set', style: EfMono.num(11.5, color: pal.ink)),
             ],
@@ -940,9 +1064,10 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     BuildContext context,
     EndShiftColors pal,
     S tr, {
-    required String enTag,
     required String title,
+    required Color accentColor,
     required List<(String, String)> rows,
+    List<double>? chartValues,
   }) {
     showDialog(
       context: context,
@@ -958,7 +1083,25 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              EfSectionHeader(en: enTag, title: title),
+              EfSectionHeader(title: title),
+              if (chartValues != null && chartValues.length >= 3) ...[
+                const SizedBox(height: 12),
+                Container(
+                  height: 74,
+                  padding: const EdgeInsets.fromLTRB(6, 8, 6, 4),
+                  decoration: BoxDecoration(
+                    color: pal.subPanel,
+                    border: Border.all(color: pal.rule),
+                  ),
+                  child: CustomPaint(
+                    painter: _AreaSparklinePainter(
+                      values: chartValues,
+                      lineColor: accentColor,
+                      gridColor: pal.rule,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               for (int i = 0; i < rows.length; i++)
                 EfIndexedRow(
@@ -982,17 +1125,143 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
   }
 }
 
+/// 语义光谱进度条 + 指示圆点（类似系统天气空气质量/湿度色带，保持克制极简高度）
+class _SpectrumBar extends StatelessWidget {
+  final double fraction;
+  final List<Color> colors;
+  final Color dotBorder;
+
+  const _SpectrumBar({
+    required this.fraction,
+    required this.colors,
+    required this.dotBorder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (_, box) {
+        final w = box.maxWidth;
+        final pos = (fraction.clamp(0.0, 1.0) * (w - 8)).clamp(0.0, (w - 8).clamp(0.0, w));
+        return SizedBox(
+          height: 10,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              Container(
+                height: 4,
+                width: w,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: colors),
+                ),
+              ),
+              Positioned(
+                left: pos,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: dotBorder, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AreaSparklinePainter extends CustomPainter {
+  final List<double> values;
+  final Color lineColor;
+  final Color gridColor;
+
+  const _AreaSparklinePainter({
+    required this.values,
+    required this.lineColor,
+    required this.gridColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.8;
+    for (int i = 1; i <= 2; i++) {
+      final y = size.height * i / 3;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final pts = <Offset>[];
+    for (int i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final norm = (values[i] / 100.0).clamp(0.05, 0.98);
+      final y = size.height * (1.0 - norm);
+      pts.add(Offset(x, y));
+    }
+
+    final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (int i = 1; i < pts.length; i++) {
+      final prev = pts[i - 1];
+      final cur = pts[i];
+      final midX = (prev.dx + cur.dx) / 2;
+      path.cubicTo(midX, prev.dy, midX, cur.dy, cur.dx, cur.dy);
+    }
+
+    final area = Path.from(path)
+      ..lineTo(pts.last.dx, size.height)
+      ..lineTo(pts.first.dx, size.height)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            lineColor.withValues(alpha: 0.34),
+            lineColor.withValues(alpha: 0.02),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+    canvas.drawCircle(pts.first, 3.5, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      pts.first,
+      3.5,
+      Paint()
+        ..color = lineColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AreaSparklinePainter old) => old.values != values;
+}
+
 class _CompassPainter extends CustomPainter {
   final double degrees;
   final Color ink;
   final Color rule;
-  final Color signal;
+  final Color accent;
 
   const _CompassPainter({
     required this.degrees,
     required this.ink,
     required this.rule,
-    required this.signal,
+    required this.accent,
   });
 
   @override
@@ -1007,7 +1276,6 @@ class _CompassPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );
-    // Cardinal ticks
     final tickPaint = Paint()
       ..color = ink.withValues(alpha: 0.45)
       ..strokeWidth = 1.0;
@@ -1019,7 +1287,6 @@ class _CompassPainter extends CustomPainter {
         tickPaint,
       );
     }
-    // Wind arrow
     final rad = (degrees - 90) * math.pi / 180;
     final tip = Offset(center.dx + (r - 5) * math.cos(rad), center.dy + (r - 5) * math.sin(rad));
     final tail = Offset(center.dx - (r - 8) * math.cos(rad), center.dy - (r - 8) * math.sin(rad));
@@ -1030,7 +1297,7 @@ class _CompassPainter extends CustomPainter {
         ..color = ink
         ..strokeWidth = 1.8,
     );
-    canvas.drawCircle(tip, 3.0, Paint()..color = signal);
+    canvas.drawCircle(tip, 3.0, Paint()..color = accent);
   }
 
   @override
@@ -1042,20 +1309,19 @@ class _SolarArcPainter extends CustomPainter {
   final bool isDay;
   final Color ink;
   final Color rule;
-  final Color signal;
+  final Color sunColor;
 
   const _SolarArcPainter({
     required this.progress,
     required this.isDay,
     required this.ink,
     required this.rule,
-    required this.signal,
+    required this.sunColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final horizonY = size.height - 8;
-    // Horizon line
     canvas.drawLine(
       Offset(0, horizonY),
       Offset(size.width, horizonY),
@@ -1064,7 +1330,6 @@ class _SolarArcPainter extends CustomPainter {
         ..strokeWidth = 1.0,
     );
 
-    // Semicircular arc
     final rect = Rect.fromLTRB(12, 8, size.width - 12, horizonY * 2 - 8);
     canvas.drawArc(
       rect,
@@ -1077,23 +1342,21 @@ class _SolarArcPainter extends CustomPainter {
         ..strokeWidth = 1.5,
     );
 
-    // Active progress arc
     canvas.drawArc(
       rect,
       math.pi,
       math.pi * progress,
       false,
       Paint()
-        ..color = isDay ? signal : ink
+        ..color = isDay ? sunColor : ink.withValues(alpha: 0.5)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5,
     );
 
-    // Sun indicator dot
     final angle = math.pi + math.pi * progress;
     final cx = rect.center.dx + (rect.width / 2) * math.cos(angle);
     final cy = rect.center.dy + (rect.height / 2) * math.sin(angle);
-    canvas.drawCircle(Offset(cx, cy), 5.5, Paint()..color = signal);
+    canvas.drawCircle(Offset(cx, cy), 5.5, Paint()..color = sunColor);
     canvas.drawCircle(
       Offset(cx, cy),
       5.5,
@@ -1197,8 +1460,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   ),
                   const SizedBox(height: 10),
                   EfSectionHeader(
-                    en: 'LOCATION // SELECT',
-                    title: tr.cityPickerTitle,
+                                        title: tr.cityPickerTitle,
                     trailing: IconButton(
                       icon: Icon(Icons.close_sharp, color: c.ink2),
                       onPressed: () => Navigator.pop(ctx),
@@ -1238,7 +1500,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   if (remoteResults.isNotEmpty) ...[
                     const SizedBox(height: 14),
                     Text(
-                      '// ${tr.t('SEARCH RESULTS', '搜索结果', '搜尋結果')}',
+                      tr.t('Search Results', '搜索结果', '搜尋結果'),
                       style: EfMono.tag(10, color: c.ink2),
                     ),
                     const SizedBox(height: 6),
@@ -1259,7 +1521,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   ],
                   const SizedBox(height: 14),
                   Text(
-                    '// ${tr.dgTownsSection}',
+                    tr.dgTownsSection,
                     style: EfMono.tag(10, color: c.ink2),
                   ),
                   const SizedBox(height: 8),
@@ -1279,7 +1541,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    '// ${tr.majorCitiesSection}',
+                    tr.majorCitiesSection,
                     style: EfMono.tag(10, color: c.ink2),
                   ),
                   const SizedBox(height: 8),
