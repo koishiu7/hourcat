@@ -46,7 +46,7 @@ class AppController extends ChangeNotifier {
   bool weatherLoading = false;
   String? weatherError;
   Quote topQuote = quotes.first;
-  Quote footQuote = quotes.length > 1 ? quotes[1] : quotes.first;
+  Quote footQuote = dailyQuote();
 
   int tabIndex = 0;
   int recordsSubTab = 0; // 0 = Shifts, 1 = Tasks, 2 = Expenses
@@ -88,7 +88,7 @@ class AppController extends ChangeNotifier {
 
     final r1 = randomQuote();
     topQuote = r1;
-    footQuote = randomQuoteExcluding(r1);
+    footQuote = dailyQuote();
     _loaded = true;
     notifyListeners();
 

@@ -9,6 +9,7 @@ import '../logic/calendar.dart';
 import '../logic/lunar.dart';
 import '../logic/i18n.dart';
 import '../logic/task.dart';
+import '../logic/quotes.dart';
 import '../widgets/endfield_widgets.dart';
 import '../widgets/weather_card.dart';
 
@@ -67,10 +68,10 @@ class _HomePageState extends State<HomePage> {
               const EfTriStrip(height: 3),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
                   children: [
                     _buildTopBar(context, pal, c),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     if (c.showHeroArt)
                       _buildRiftHeroStage(
                         context,
@@ -91,7 +92,7 @@ class _HomePageState extends State<HomePage> {
                         dayType,
                         liveCalc,
                       ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 7),
                     _buildCoreShiftPanel(
                       context,
                       pal,
@@ -102,11 +103,9 @@ class _HomePageState extends State<HomePage> {
                       dayType,
                       liveCalc,
                     ),
-                    const SizedBox(height: 12),
-                    _buildTodayTasksPanel(context, pal, c, today),
-                    const SizedBox(height: 12),
-                    _buildMonthlyOverviewPanel(context, pal, c, summary, s),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    _buildBentoOverviewAndTasks(context, pal, c, today, summary, s),
+                    const SizedBox(height: 8),
                     _buildPhilosopherQuote(context, pal, c),
                   ],
                 ),
@@ -150,7 +149,7 @@ class _HomePageState extends State<HomePage> {
         : '${_now.month}月${_now.day}日 · ${tr.weekdayShort(_now.weekday)} · ${lunar.displayLabel}';
 
     return Container(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: pal.rule, width: 1.0)),
       ),
@@ -174,7 +173,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 2),
                 Text(
                   S.appName,
-                  style: EfType.ui(21, weight: 800, color: pal.ink, height: 1.05),
+                  style: EfType.ui(19, weight: 800, color: pal.ink, height: 1.05),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -285,7 +284,7 @@ class _HomePageState extends State<HomePage> {
         final artWidth = (w * 0.68).clamp(210.0, 290.0);
 
         return SizedBox(
-          height: 222,
+          height: 152,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -319,7 +318,7 @@ class _HomePageState extends State<HomePage> {
               ),
               Positioned(
                 left: 0,
-                top: 14,
+                top: 6,
                 width: hudWidth,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
@@ -374,7 +373,7 @@ class _HomePageState extends State<HomePage> {
               ),
               Positioned(
                 left: 0,
-                bottom: 12,
+                bottom: 4,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   color: pal.paper.withValues(alpha: 0.76),
@@ -599,7 +598,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -623,7 +622,7 @@ class _HomePageState extends State<HomePage> {
                       child: Text(
                         workedHHMM,
                         style: EfMono.num(
-                          46,
+                          36,
                           weight: FontWeight.w900,
                           color: pal.ink,
                           height: 0.98,
@@ -647,7 +646,7 @@ class _HomePageState extends State<HomePage> {
               ),
               Container(
                 width: 1,
-                height: 62,
+                height: 48,
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 color: pal.rule,
               ),
@@ -676,7 +675,7 @@ class _HomePageState extends State<HomePage> {
                         child: Text(
                           otPayStr,
                           style: EfMono.num(
-                            30,
+                            24,
                             weight: FontWeight.w900,
                             color: (calc?.pay ?? 0) > 0 ? pal.onSignal : pal.ink,
                             height: 1.05,
@@ -699,13 +698,13 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           EfSteppedWorkBar(
             normalMinutes: normalMin,
             otMinutes: otMin,
             targetMinutes: stdMin,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           _buildActionRow(context, pal, tr, c, today, rec, isRest),
         ],
       ),
@@ -726,7 +725,7 @@ class _HomePageState extends State<HomePage> {
         label: tr.btnCancelRest,
         icon: Icons.wb_sunny_outlined,
         style: EfActionStyle.rest,
-        height: 46,
+        height: 40,
         onTap: () => c.toggleRestDay(today),
       );
     }
@@ -739,7 +738,7 @@ class _HomePageState extends State<HomePage> {
               label: tr.btnDoneToday,
               icon: Icons.check_sharp,
               style: EfActionStyle.secondary,
-              height: 46,
+              height: 40,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
             ),
           ),
@@ -749,7 +748,7 @@ class _HomePageState extends State<HomePage> {
             child: EfChamferButton(
               label: tr.edit,
               style: EfActionStyle.primary,
-              height: 46,
+              height: 40,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
             ),
           ),
@@ -765,7 +764,7 @@ class _HomePageState extends State<HomePage> {
               label: tr.btnClockIn,
               icon: Icons.play_arrow_sharp,
               style: EfActionStyle.primary,
-              height: 46,
+              height: 40,
               onTap: () => c.punchInNow(),
             ),
           ),
@@ -775,7 +774,7 @@ class _HomePageState extends State<HomePage> {
             child: EfChamferButton(
               label: tr.rest,
               style: EfActionStyle.rest,
-              height: 46,
+              height: 40,
               onTap: () => c.toggleRestDay(today),
             ),
           ),
@@ -790,7 +789,7 @@ class _HomePageState extends State<HomePage> {
             label: tr.btnClockOut,
             icon: Icons.stop_sharp,
             style: EfActionStyle.primary,
-            height: 46,
+            height: 40,
             onTap: () => _showConfirmDialog(context, pal, tr, c),
           ),
         ),
@@ -800,7 +799,7 @@ class _HomePageState extends State<HomePage> {
           child: EfChamferButton(
             label: tr.rest,
             style: EfActionStyle.rest,
-            height: 46,
+            height: 40,
             onTap: () => c.toggleRestDay(today),
           ),
         ),
@@ -808,8 +807,137 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 今日待办与短信任务日志卡片（严格上限 3 条未完成 + 勾选平滑淡出 + 左滑删除防重扫 + 溢出直达全部）
-  Widget _buildTodayTasksPanel(
+  /// 现代双栏 Bento 驾驶舱：左侧「本月概览」+ 右侧「今日待办」，实现一屏尽览零冗余滚动
+  Widget _buildBentoOverviewAndTasks(
+    BuildContext context,
+    EndShiftColors pal,
+    AppController c,
+    String today,
+    Summary summary,
+    PaySettings s,
+  ) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 10,
+            child: _buildCompactMonthlyBento(context, pal, c, summary, s),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 11,
+            child: _buildCompactTasksBento(context, pal, c, today),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactMonthlyBento(
+    BuildContext context,
+    EndShiftColors pal,
+    AppController c,
+    Summary summary,
+    PaySettings s,
+  ) {
+    final tr = S.of(context);
+    final dedEnabled = s.deduction.enabled;
+    final primaryVal = Pay.money(dedEnabled ? summary.netPay : summary.totalGross);
+
+    return EfBox(
+      padding: const EdgeInsets.all(10),
+      onTap: () => c.setTab(2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(width: 3, height: 11, color: pal.ink),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  tr.monthOverview,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: pal.ink,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_sharp, size: 14, color: pal.ink2),
+            ],
+          ),
+          const SizedBox(height: 7),
+          Text(
+            dedEnabled ? tr.monthNetEst : tr.monthGrossEst,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w600, color: pal.ink2),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              color: pal.signal,
+              child: Text(
+                primaryVal,
+                style: EfMono.num(19, weight: FontWeight.w900, color: pal.onSignal),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(height: 1, color: pal.rule),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.attendanceDays,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 9, color: pal.ink2),
+                    ),
+                    Text(
+                      tr.en ? '${summary.totals.days}d' : '${summary.totals.days}天',
+                      style: EfMono.num(11.5, weight: FontWeight.w800, color: pal.ink),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.totalOt,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 9, color: pal.ink2),
+                    ),
+                    Text(
+                      Pay.durationText(summary.totals.otMinutes),
+                      style: EfMono.num(11.5, weight: FontWeight.w800, color: pal.ink),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactTasksBento(
     BuildContext context,
     EndShiftColors pal,
     AppController c,
@@ -824,151 +952,152 @@ class _HomePageState extends State<HomePage> {
     final visible = pendingList.take(maxVisible).toList();
     final overflowCount = pendingCount - visible.length;
 
-    final titleText = pendingCount > maxVisible
-        ? '${tr.todayTasksTitle} ($maxVisible/$pendingCount)'
-        : pendingCount > 0
-            ? '${tr.todayTasksTitle} ($pendingCount)'
-            : tr.todayTasksTitle;
-
     return EfBox(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          EfSectionHeader(
-            title: titleText,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _miniActionBtn(
-                  pal,
-                  icon: Icons.sms_outlined,
-                  label: tr.btnSyncSms,
-                  onTap: () => _syncSmsQuick(context, tr, c),
+          Row(
+            children: [
+              Container(width: 3, height: 11, color: pal.ink),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  pendingCount > 0 ? '${tr.todayTasksTitle} ($pendingCount)' : tr.todayTasksTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: pal.ink,
+                  ),
                 ),
-                const SizedBox(width: 6),
-                _miniActionBtn(
-                  pal,
-                  icon: Icons.add_sharp,
-                  label: tr.t('Add', '添加', '新增'),
-                  onTap: () => _showQuickAddTaskDialog(context, pal, tr, c, today),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _syncSmsQuick(context, tr, c),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Icon(Icons.sms_outlined, size: 13.5, color: pal.ink),
                 ),
-              ],
-            ),
+              ),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _showQuickAddTaskDialog(context, pal, tr, c, today),
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 2, top: 2, bottom: 2),
+                  child: Icon(Icons.add_sharp, size: 15, color: pal.ink),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           if (visible.isEmpty)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => doneCount > 0
-                  ? c.openRecordsSubTab(1)
-                  : _showQuickAddTaskDialog(context, pal, tr, c, today),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                decoration: BoxDecoration(
-                  color: pal.subPanel,
-                  border: Border.all(color: pal.rule),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      doneCount > 0
-                          ? Icons.task_alt_sharp
-                          : Icons.check_circle_outline_sharp,
-                      size: 15,
-                      color: doneCount > 0 ? pal.restAccent : pal.ink2,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        doneCount > 0
-                            ? tr.t(
-                                'All $doneCount tasks completed · View archive →',
-                                '今日 $doneCount 条待办已全部完成 · 查看归档 →',
-                                '今日 $doneCount 筆待辦已全部完成 · 查看歸檔 →',
-                              )
-                            : tr.t(
-                                'No tasks today — tap Add or Sync SMS',
-                                '今日暂无待办 · 点击添加或读取短信生成任务',
-                                '今日暫無待辦 · 點擊新增或讀取簡訊產生任務',
-                              ),
-                        style: TextStyle(fontSize: 11.5, color: pal.ink2),
-                      ),
-                    ),
-                  ],
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => doneCount > 0
+                    ? c.openRecordsSubTab(1)
+                    : _showQuickAddTaskDialog(context, pal, tr, c, today),
+                child: Container(
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: pal.subPanel,
+                    border: Border.all(color: pal.rule),
+                  ),
+                  child: Text(
+                    doneCount > 0
+                        ? tr.t('All $doneCount done →', '今日 $doneCount 条已完成 →', '今日 $doneCount 筆已完成 →')
+                        : tr.t('Tap + or SMS', '点 + 或短信生成', '點 + 或簡訊產生'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                  ),
                 ),
               ),
             )
           else ...[
             for (int i = 0; i < visible.length; i++)
-              _buildTodayTaskItem(context, pal, tr, c, visible[i], i > 0),
-            if (overflowCount > 0) ...[
-              const SizedBox(height: 6),
+              _buildCompactTaskChip(context, pal, tr, c, visible[i], i > 0),
+            if (overflowCount > 0)
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => c.openRecordsSubTab(1),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: pal.subPanel,
-                    border: Border.all(color: pal.rule),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        tr.t(
-                          '$overflowCount more pending tasks · View all',
-                          '还有 $overflowCount 条待办未显示 · 查看全部',
-                          '還有 $overflowCount 筆待辦未顯示 · 查看全部',
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: pal.ink2,
-                        ),
-                      ),
-                      Icon(Icons.arrow_forward_sharp, size: 14, color: pal.ink),
-                    ],
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    tr.t('+$overflowCount more →', '还有 $overflowCount 条 · 全部 →', '還有 $overflowCount 筆 · 全部 →'),
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w800,
+                      color: pal.ink2,
+                    ),
                   ),
                 ),
               ),
-            ],
           ],
         ],
       ),
     );
   }
 
-  Widget _miniActionBtn(
-    EndShiftColors pal, {
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: pal.subPanel,
-          border: Border.all(color: pal.rule),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 12.5, color: pal.ink),
-            const SizedBox(width: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: pal.ink,
-              ),
+  Widget _buildCompactTaskChip(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    TaskItem task,
+    bool showTopBorder,
+  ) {
+    final isCompleting = _completingTaskIds.contains(task.id);
+    return Dismissible(
+      key: ValueKey('bento_task_${task.id}'),
+      direction: DismissDirection.endToStart,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      onDismissed: (_) => _dismissTaskWithUndo(context, tr, c, task),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        color: pal.danger,
+        child: const Icon(Icons.delete_outline_sharp, size: 13, color: Colors.white),
+      ),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 350),
+        opacity: isCompleting ? 0.3 : 1.0,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _completeTaskWithFade(c, task),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            decoration: showTopBorder
+                ? BoxDecoration(border: Border(top: BorderSide(color: pal.rule, width: 0.8)))
+                : null,
+            child: Row(
+              children: [
+                Icon(
+                  isCompleting ? Icons.check_box_sharp : Icons.check_box_outline_blank_sharp,
+                  size: 13,
+                  color: isCompleting ? pal.restAccent : pal.ink2,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: pal.ink,
+                      decoration: isCompleting ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1007,107 +1136,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       );
-  }
-
-  Widget _buildTodayTaskItem(
-    BuildContext context,
-    EndShiftColors pal,
-    S tr,
-    AppController c,
-    TaskItem task,
-    bool showBorder,
-  ) {
-    final isCompleting = _completingTaskIds.contains(task.id);
-    return Dismissible(
-      key: ValueKey('home_task_${task.id}'),
-      direction: DismissDirection.endToStart,
-      dismissThresholds: const {DismissDirection.endToStart: 0.35},
-      onDismissed: (_) => _dismissTaskWithUndo(context, tr, c, task),
-      background: Container(
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        color: pal.danger,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.delete_outline_sharp, size: 16, color: Colors.white),
-            const SizedBox(width: 4),
-            Text(
-              tr.t('Delete', '删除', '刪除'),
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-          ],
-        ),
-      ),
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 350),
-        opacity: isCompleting ? 0.32 : 1.0,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _completeTaskWithFade(c, task),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: pal.panel,
-              border: showBorder
-                  ? Border(top: BorderSide(color: pal.rule, width: 1.0))
-                  : null,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isCompleting
-                      ? Icons.check_box_sharp
-                      : Icons.check_box_outline_blank_sharp,
-                  size: 18,
-                  color: isCompleting ? pal.restAccent : pal.ink,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    task.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: isCompleting ? pal.ink2 : pal.ink,
-                      decoration: isCompleting ? TextDecoration.lineThrough : null,
-                    ),
-                  ),
-                ),
-                if (task.time.isNotEmpty) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    task.time,
-                    style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.2),
-                  ),
-                ],
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                  color: task.source == 'sms'
-                      ? pal.weatherRain.withValues(alpha: 0.14)
-                      : pal.subPanel,
-                  child: Text(
-                    tr.taskCategoryLabel(task.category),
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                      color: task.source == 'sms' ? pal.weatherRain : pal.ink2,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _syncSmsQuick(
@@ -1225,71 +1253,21 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildMonthlyOverviewPanel(
-    BuildContext context,
-    EndShiftColors pal,
-    AppController c,
-    Summary summary,
-    PaySettings s,
-  ) {
-    final tr = S.of(context);
-    final dedEnabled = s.deduction.enabled;
-
-    return EfBox(
-      padding: const EdgeInsets.all(16),
-      onTap: () => c.setTab(2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          EfSectionHeader(
-            title: tr.monthOverview,
-            trailing: Icon(Icons.chevron_right_sharp, size: 18, color: pal.ink2),
-          ),
-          const SizedBox(height: 10),
-          EfIndexedRow(
-            index: 1,
-            label: dedEnabled ? tr.monthNetEst : tr.monthGrossEst,
-            subtitle: dedEnabled ? tr.includesDgTax : tr.tapForBreakdown,
-            value: Pay.money(dedEnabled ? summary.netPay : summary.totalGross),
-            highlight: true,
-          ),
-          EfIndexedRow(
-            index: 2,
-            label: tr.attendanceDays,
-            value: tr.en ? '${summary.totals.days} d' : '${summary.totals.days} 天',
-          ),
-          EfIndexedRow(
-            index: 3,
-            label: tr.totalOt,
-            value: Pay.durationText(summary.totals.otMinutes),
-          ),
-          EfIndexedRow(
-            index: 4,
-            label: tr.otHourlyRate,
-            value: tr.en
-                ? '${Pay.money(Pay.hourlyRate(s))}/h'
-                : '${Pay.money(Pay.hourlyRate(s))}/时',
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 哲人名言卡（名言正文保留英文/原文，外框标题纯净单语）
+  /// 紧凑每日哲人名言条（783+ 每日不重样，点击随机切换）
   Widget _buildPhilosopherQuote(
     BuildContext context,
     EndShiftColors pal,
     AppController c,
   ) {
-    final tr = S.of(context);
     final q = c.footQuote;
     if (q.text.isEmpty) return const SizedBox.shrink();
+    final idx = quoteIndex(q);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: c.cycleQuote,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
         decoration: BoxDecoration(
           color: pal.panel,
           border: Border.all(color: pal.rule, width: 1.0),
@@ -1297,42 +1275,36 @@ class _HomePageState extends State<HomePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  tr.aphorismTitle,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: pal.ink2,
-                  ),
-                ),
-                Text(
-                  tr.tapNextQuote,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    color: pal.ink2,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
             Text(
               '“${q.text}”',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: 11.5,
                 fontStyle: FontStyle.italic,
                 color: pal.ink,
-                height: 1.45,
+                height: 1.35,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(height: 5),
-            Text(
-              q.source != null ? '— ${q.author}, ${q.source}' : '— ${q.author}',
-              style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.4),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    q.source != null ? '— ${q.author}, ${q.source}' : '— ${q.author}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.3),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '#$idx/${quotes.length}',
+                  style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.3),
+                ),
+              ],
             ),
           ],
         ),

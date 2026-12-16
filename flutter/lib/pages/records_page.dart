@@ -9,6 +9,8 @@ import '../logic/calendar.dart';
 import '../logic/lunar.dart';
 import '../logic/i18n.dart';
 import '../logic/expense.dart';
+import '../logic/expense_jql.dart';
+import 'annual_expense_page.dart';
 import '../logic/task.dart';
 import '../widgets/endfield_widgets.dart';
 
@@ -23,6 +25,15 @@ class RecordsPage extends StatefulWidget {
 class _RecordsPageState extends State<RecordsPage> {
   bool _showAllExpenses = false;
   bool _syncingSms = false;
+  final TextEditingController _jqlCtrl = TextEditingController();
+  ExpenseCategory? _selectedCategory;
+  bool _showJqlHelp = false;
+
+  @override
+  void dispose() {
+    _jqlCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +207,7 @@ class _RecordsPageState extends State<RecordsPage> {
                 ),
               ] else ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
                   child: _buildExpenseStrip(
                     pal,
                     tr,
@@ -205,25 +216,51 @@ class _RecordsPageState extends State<RecordsPage> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                   child: Row(
                     children: [
                       Expanded(
+                        flex: 4,
                         child: EfChamferButton(
                           label: tr.btnImportCsv,
                           icon: Icons.upload_file_outlined,
                           style: EfActionStyle.primary,
-                          height: 38,
+                          height: 36,
                           onTap: () => _showCsvImportDialog(context, pal, tr, c),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
                       Expanded(
+                        flex: 4,
                         child: EfChamferButton(
-                          label: tr.btnDemoDedup,
+                          label: tr.t('Yearly', '年度报告', '年度報告'),
+                          icon: Icons.insights_sharp,
+                          style: EfActionStyle.secondary,
+                          height: 36,
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => AnnualExpensePage(
+                                controller: c,
+                                onApplyJql: (q) {
+                                  setState(() {
+                                    _showAllExpenses = true;
+                                    _selectedCategory = null;
+                                    _jqlCtrl.text = q;
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        width: 44,
+                        child: EfChamferButton(
+                          label: '',
                           icon: Icons.auto_fix_high_outlined,
                           style: EfActionStyle.secondary,
-                          height: 38,
+                          height: 36,
                           onTap: () => _runSampleDedup(context, tr, c),
                         ),
                       ),
@@ -232,10 +269,10 @@ class _RecordsPageState extends State<RecordsPage> {
                 ),
                 if (c.expenses.length > monthExpenses.length || _showAllExpenses)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                     child: EfOptionGrid<bool>(
                       columns: 2,
-                      itemHeight: 32,
+                      itemHeight: 30,
                       selected: _showAllExpenses,
                       options: [
                         (false, tr.t('This Month (${monthExpenses.length})', '本月 (${monthExpenses.length})', '本月 (${monthExpenses.length})')),
@@ -244,29 +281,282 @@ class _RecordsPageState extends State<RecordsPage> {
                       onSelected: (v) => setState(() => _showAllExpenses = v),
                     ),
                   ),
-                Expanded(
-                  child: (_showAllExpenses ? c.expenses : monthExpenses).isEmpty
-                      ? _buildEmptyExpenses(context, pal, tr, c)
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                          itemCount: (_showAllExpenses ? c.expenses : monthExpenses).length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, i) {
-                            final list = _showAllExpenses ? c.expenses : monthExpenses;
-                            return _buildExpenseRow(
-                              context,
-                              pal,
-                              tr,
-                              c,
-                              list[i],
-                              i + 1,
-                            );
-                          },
+                ..._buildExpenseFilterAndList(context, pal, tr, c, monthExpenses),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildExpenseFilterAndList(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    List<ExpenseRecord> monthExpenses,
+  ) {
+    final baseList = _showAllExpenses ? c.expenses : monthExpenses;
+    final catFiltered = _selectedCategory == null
+        ? baseList
+        : baseList.where((e) => e.effectiveCategory == _selectedCategory).toList();
+    final jqlRes = ExpenseJql.query(catFiltered, _jqlCtrl.text);
+    final displayed = jqlRes.items;
+
+    // Count per category in current scope
+    final catCounts = <ExpenseCategory, int>{};
+    for (final e in baseList) {
+      final cat = e.effectiveCategory;
+      catCounts[cat] = (catCounts[cat] ?? 0) + 1;
+    }
+    final activeCats = ExpenseCategory.values
+        .where((cat) => (catCounts[cat] ?? 0) > 0 || cat == _selectedCategory)
+        .toList();
+
+    return [
+      // JQL / Keyword Search Bar
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 36,
+              decoration: BoxDecoration(
+                color: pal.panel,
+                border: Border.all(
+                  color: jqlRes.error != null
+                      ? pal.danger
+                      : jqlRes.isJqlMode
+                          ? pal.ink
+                          : pal.rule,
+                ),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    color: jqlRes.isJqlMode ? pal.signal : pal.subPanel,
+                    child: Text(
+                      'JQL',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        color: jqlRes.isJqlMode ? pal.onSignal : pal.ink2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: TextField(
+                      controller: _jqlCtrl,
+                      onChanged: (_) => setState(() {}),
+                      style: TextStyle(fontSize: 12, color: pal.ink),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                        hintText: tr.t(
+                          'Search or JQL: category = Dining AND amount >= 20',
+                          '搜索或 JQL：category = 餐饮 AND amount >= 20',
+                          '搜尋或 JQL：category = 餐飲 AND amount >= 20',
                         ),
+                        hintStyle: TextStyle(fontSize: 11, color: pal.ink2),
+                      ),
+                    ),
+                  ),
+                  if (_jqlCtrl.text.isNotEmpty)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _jqlCtrl.clear()),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
+                      ),
+                    ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _showJqlHelp = !_showJqlHelp),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      decoration: BoxDecoration(
+                        border: Border(left: BorderSide(color: pal.rule)),
+                      ),
+                      child: Icon(
+                        Icons.help_outline_sharp,
+                        size: 15,
+                        color: _showJqlHelp ? pal.ink : pal.ink2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (jqlRes.error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  'JQL: ${jqlRes.error}',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: pal.danger,
+                  ),
+                ),
+              ),
+            if (_showJqlHelp)
+              Container(
+                margin: const EdgeInsets.only(top: 5),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: pal.subPanel,
+                  border: Border.all(color: pal.rule),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.t(
+                        'Fields: category, source, amount, date, title, merchant · Ops: = != ~ > >= < <= IN() AND OR NOT ORDER BY',
+                        '字段：category/分类, source/来源, amount/金额, date, title, merchant · 支持 AND / OR / NOT / IN() / ORDER BY',
+                        '欄位：category/分類, source/來源, amount/金額, date, title, merchant · 支援 AND / OR / NOT / IN() / ORDER BY',
+                      ),
+                      style: TextStyle(fontSize: 10, color: pal.ink2, height: 1.35),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: [
+                        for (final ex in ExpenseJql.quickExamples)
+                          GestureDetector(
+                            onTap: () => setState(() {
+                              _jqlCtrl.text = ex;
+                              _showJqlHelp = false;
+                            }),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: pal.panel,
+                                border: Border.all(color: pal.rule),
+                              ),
+                              child: Text(
+                                ex,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: pal.ink,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      // Horizontal Category Filter Chips (Google Pay / PayPal style)
+      if (activeCats.isNotEmpty)
+        SizedBox(
+          height: 30,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            children: [
+              _catChip(
+                pal,
+                label: tr.t('All (${baseList.length})', '全部 (${baseList.length})', '全部 (${baseList.length})'),
+                selected: _selectedCategory == null,
+                accent: pal.signal,
+                onTap: () => setState(() => _selectedCategory = null),
+              ),
+              for (final cat in activeCats) ...[
+                const SizedBox(width: 6),
+                _catChip(
+                  pal,
+                  label: '${tr.en ? cat.enLabel : cat.zhShort} (${catCounts[cat] ?? 0})',
+                  selected: _selectedCategory == cat,
+                  accent: Color(cat.colorHex),
+                  onTap: () => setState(() {
+                    _selectedCategory = _selectedCategory == cat ? null : cat;
+                  }),
                 ),
               ],
             ],
           ),
+        ),
+      const SizedBox(height: 4),
+      Expanded(
+        child: displayed.isEmpty
+            ? (baseList.isEmpty
+                ? _buildEmptyExpenses(context, pal, tr, c)
+                : Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        tr.t(
+                          'No matching bills for current filter / JQL query.',
+                          '当前分类或 JQL 条件未匹配到账单。',
+                          '當前分類或 JQL 條件未匹配到帳單。',
+                        ),
+                        style: TextStyle(fontSize: 12, color: pal.ink2),
+                      ),
+                    ),
+                  ))
+            : ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                itemCount: displayed.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, i) => _buildExpenseRow(
+                  context,
+                  pal,
+                  tr,
+                  c,
+                  displayed[i],
+                  i + 1,
+                ),
+              ),
+      ),
+    ];
+  }
+
+  Widget _catChip(
+    EndShiftColors pal, {
+    required String label,
+    required bool selected,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected ? pal.ink : pal.panel,
+          border: Border.all(color: selected ? pal.ink : pal.rule),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 6, height: 6, color: accent),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: selected ? pal.panel : pal.ink,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1051,6 +1341,12 @@ class _RecordsPageState extends State<RecordsPage> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    _tag(
+                      tr.en ? exp.effectiveCategory.enLabel : exp.effectiveCategory.zhShort,
+                      Color(exp.effectiveCategory.colorHex).withValues(alpha: 0.14),
+                      Color(exp.effectiveCategory.colorHex),
+                      Color(exp.effectiveCategory.colorHex).withValues(alpha: 0.45),
+                    ),
                     _tag(
                       _localizedSource(tr, exp.source),
                       pal.subPanel,

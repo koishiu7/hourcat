@@ -175,7 +175,7 @@ void main() {
     });
 
     test('all 14 philosopher quotes are English/original language without Chinese', () {
-      expect(quotes.length, 14);
+      expect(quotes.length, greaterThanOrEqualTo(366));
       final hasCjk = RegExp(r'[\u4e00-\u9fff]');
       for (final q in quotes) {
         expect(hasCjk.hasMatch(q.text), isFalse, reason: q.text);

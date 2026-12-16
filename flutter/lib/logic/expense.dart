@@ -9,6 +9,148 @@ library;
 
 enum ExpenseStatus { ok, merged, refunded, repurchase }
 
+/// 参考 Google Pay / PayPal Activity 账单分类体系（10 大类）
+enum ExpenseCategory {
+  dining('餐饮美食', '餐饮', 'Dining', 0xFFF59E0B),
+  transport('出行交通', '出行', 'Transport', 0xFF0EA5E9),
+  shopping('购物消费', '购物', 'Shopping', 0xFF8B5CF6),
+  groceries('超市生鲜', '超市', 'Groceries', 0xFF10B981),
+  bills('账单通信', '账单', 'Bills', 0xFF6366F1),
+  digital('数码订阅', '数码', 'Digital', 0xFF06B6D4),
+  entertainment('休闲娱乐', '娱乐', 'Leisure', 0xFFEC4899),
+  health('医疗健康', '健康', 'Health', 0xFFEF4444),
+  education('学习办公', '办公', 'Office', 0xFF14B8A6),
+  other('其他开支', '其他', 'Other', 0xFF64748B);
+
+  final String zhLabel;
+  final String zhShort;
+  final String enLabel;
+  final int colorHex;
+
+  const ExpenseCategory(this.zhLabel, this.zhShort, this.enLabel, this.colorHex);
+
+  static ExpenseCategory fromId(String? id) {
+    if (id == null || id.isEmpty) return ExpenseCategory.other;
+    for (final c in ExpenseCategory.values) {
+      if (c.name == id) return c;
+    }
+    return ExpenseCategory.other;
+  }
+}
+
+/// 智能账单分类器：结合支付宝/微信原分类列 + 商户与商品关键词规则
+class ExpenseCategorizer {
+  static ExpenseCategory classify({
+    required String title,
+    String counterparty = '',
+    String rawCategory = '',
+  }) {
+    final text = '$rawCategory $counterparty $title'.toLowerCase();
+
+    // 1. 餐饮美食
+    if (_any(text, const [
+      '餐饮', '美食', '外卖', '美团外卖', '饿了么', '咖啡', '瑞幸', '星巴克',
+      '霸王茶姬', '喜茶', '奈雪', '蜜雪', '茶百道', '古茗', '沪上阿姨', '奶茶',
+      '牛排', '意面', '火锅', '烧烤', '麦当劳', '肯德基', '汉堡', '必胜客',
+      '猪脚饭', '快餐', '食堂', '饭堂', '面馆', '拉面', '米粉', '螺蛳粉',
+      '沙县', '餐厅', '饭店', '酒楼', '烤肉', '寿司', '日料', '面包', '烘焙',
+      '蛋糕', '甜品', '早餐', '午餐', '晚餐', '小吃', '饮品', '茶饮', '烧腊',
+      'coffee', 'cafe', 'starbucks', 'restaurant', 'dining', 'food', 'pizza',
+    ])) {
+      return ExpenseCategory.dining;
+    }
+
+    // 2. 出行交通
+    if (_any(text, const [
+      '交通', '出行', '地铁', '公交', '滴滴', '高德打车', '曹操', 't3出行',
+      '花小猪', '打车', '出租车', '12306', '铁路', '高铁', '火车', '航空',
+      '机票', '南航', '国航', '东航', '加油', '中石化', '中石油', '充电桩',
+      '特来电', '星星充电', '停车', '高速', 'etc', '哈啰', '青桔', '美团单车',
+      '顺风车', '网约车', '车票', 'transit', 'metro', 'uber', 'taxi', 'flight',
+    ])) {
+      return ExpenseCategory.transport;
+    }
+
+    // 3. 超市生鲜
+    if (_any(text, const [
+      '超市', '便利店', '7-11', '711', '全家', '罗森', '美宜佳', '天福',
+      '盒马', '山姆', '永辉', '沃尔玛', '大润发', '华润万家', '朴朴', '叮咚',
+      '生鲜', '水果', '百果园', '菜市场', '买菜', '零食', '良品铺子', '三只松鼠',
+      'grocery', 'supermarket', 'mart',
+    ])) {
+      return ExpenseCategory.groceries;
+    }
+
+    // 4. 医疗健康
+    if (_any(text, const [
+      '医院', '药房', '药店', '大药房', '诊所', '体检', '挂号', '医疗', '医药',
+      '口腔', '牙科', '眼科', '健身', '运动', '美发', '理发', '洗剪吹', '美容',
+      'pharmacy', 'hospital', 'clinic', 'medical', 'fitness', 'gym',
+    ])) {
+      return ExpenseCategory.health;
+    }
+
+    // 5. 账单通信与快递居住
+    if (_any(text, const [
+      '话费', '中国移动', '中国联通', '中国电信', '宽带', '水费', '电费',
+      '燃气', '物业', '房租', '租金', '水电', '生活缴费', '社保', '医保缴费',
+      '保险', '快递', '顺丰', '菜鸟', '圆通', '中通', '韵达', '申通', '邮费',
+      '丰巢', '寄件', '通信', 'utility', 'rent', 'telecom', 'express',
+    ])) {
+      return ExpenseCategory.bills;
+    }
+
+    // 6. 数码订阅与软件云服务
+    if (_any(text, const [
+      'apple', 'icloud', 'app store', 'google', 'steam', '哔哩哔哩', 'b站',
+      '爱奇艺', '腾讯视频', '优酷', '芒果tv', '网易云音乐', 'qq音乐', 'spotify',
+      'youtube', '会员', '订阅', '云盘', '百度网盘', '夸克', '阿里云', '腾讯云',
+      'cloudflare', 'github', 'openai', 'chatgpt', 'claude', 'vps', '域名',
+      '软件', 'subscription', 'software',
+    ])) {
+      return ExpenseCategory.digital;
+    }
+
+    // 7. 休闲娱乐与差旅酒店
+    if (_any(text, const [
+      '电影', '影院', '影城', '淘票票', '猫眼', '游戏', '米哈游', '鹰角',
+      '终末地', '网易游戏', '腾讯游戏', 'ktv', '酒吧', '剧本杀', '密室',
+      '门票', '景区', '公园', '旅游', '酒店', '宾馆', '民宿', '携程', '飞猪',
+      '去哪儿', '同程', '娱乐', 'movie', 'cinema', 'hotel', 'game', 'travel',
+    ])) {
+      return ExpenseCategory.entertainment;
+    }
+
+    // 8. 学习办公
+    if (_any(text, const [
+      '书店', '图书', '当当', '课程', '培训', '考试', '报名费', '文具',
+      '打印', '复印', '办公', '教育', 'bookstore', 'education', 'office',
+    ])) {
+      return ExpenseCategory.education;
+    }
+
+    // 9. 购物消费（电商平台与百货服饰数码配件）
+    if (_any(text, const [
+      '京东', '淘宝', '天猫', '拼多多', '抖音', '得物', '唯品会', '亚马逊',
+      '小米', '华为', '旗舰店', '专卖店', '百货', '日用百货', '服饰', '服装',
+      '鞋', '优衣库', '耳机', '硅胶', '手机壳', '数据线', '键盘', '鼠标',
+      '充电器', '家居', '美妆', '护肤', '手套', '外套', '购物', '商贸',
+      'shop', 'store', 'taobao', 'jd', 'amazon', 'mall', 'gloves', 'cable', 'lamp',
+    ])) {
+      return ExpenseCategory.shopping;
+    }
+
+    return ExpenseCategory.other;
+  }
+
+  static bool _any(String text, List<String> keywords) {
+    for (final k in keywords) {
+      if (text.contains(k)) return true;
+    }
+    return false;
+  }
+}
+
 class ExpenseRecord {
   final String id;
   final String orderId; // 商户单号 / 交易单号（用于跨平台对账）
@@ -18,6 +160,7 @@ class ExpenseRecord {
   final String source; // WeChat Pay / Alipay / UnionPay / Douyin / Taobao / Manual
   final String title;
   final String counterparty; // 交易对方（用于无单号买退配对）
+  final String category; // 账单分类 ID（空串时自动推断）
   final String note; // 备注（如「已抵扣退款 ¥xx.xx」）
   final double amount; // 实付净额（全额退款后为 0.0）
   final double originalAmount;
@@ -33,6 +176,7 @@ class ExpenseRecord {
     required this.source,
     required this.title,
     this.counterparty = '',
+    this.category = '',
     this.note = '',
     required this.amount,
     double? originalAmount,
@@ -43,8 +187,18 @@ class ExpenseRecord {
   int get amountCents => (amount * 100).round();
   int get originalAmountCents => (originalAmount * 100).round();
 
+  /// 返回有效分类（优先使用已存分类，缺失时按商品与商户自动归类，兼容全部历史账单）
+  ExpenseCategory get effectiveCategory {
+    if (category.isNotEmpty) {
+      final parsed = ExpenseCategory.fromId(category);
+      if (parsed != ExpenseCategory.other || category == 'other') return parsed;
+    }
+    return ExpenseCategorizer.classify(title: title, counterparty: counterparty);
+  }
+
   ExpenseRecord copyWith({
     String? source,
+    String? category,
     String? note,
     double? amount,
     ExpenseStatus? status,
@@ -59,6 +213,7 @@ class ExpenseRecord {
       source: source ?? this.source,
       title: title,
       counterparty: counterparty,
+      category: category ?? this.category,
       note: note ?? this.note,
       amount: amount ?? this.amount,
       originalAmount: originalAmount,
@@ -76,6 +231,7 @@ class ExpenseRecord {
         'source': source,
         'title': title,
         'counterparty': counterparty,
+        'category': category,
         'note': note,
         'amount': amount,
         'originalAmount': originalAmount,
@@ -99,6 +255,7 @@ class ExpenseRecord {
       source: json['source']?.toString() ?? 'Manual',
       title: json['title']?.toString() ?? '',
       counterparty: json['counterparty']?.toString() ?? '',
+      category: json['category']?.toString() ?? '',
       note: json['note']?.toString() ?? '',
       amount: amt,
       originalAmount: (json['originalAmount'] as num?)?.toDouble() ?? amt,
@@ -117,6 +274,7 @@ class RawBillRow {
   final String source;
   final String title;
   final String counterparty;
+  final String category;
   final double amount;
   final bool isRefund;
 
@@ -129,6 +287,7 @@ class RawBillRow {
     required this.source,
     required this.title,
     this.counterparty = '',
+    this.category = '',
     required this.amount,
     this.isRefund = false,
   });
@@ -465,6 +624,11 @@ class ExpenseEngine {
         source: detectedSource,
         title: displayTitle,
         counterparty: (counterparty != '/' && counterparty != '-') ? counterparty : '',
+        category: ExpenseCategorizer.classify(
+          title: displayTitle,
+          counterparty: (counterparty != '/' && counterparty != '-') ? counterparty : '',
+          rawCategory: tradeType,
+        ).name,
         amount: amt,
         isRefund: effectiveRefund,
       ));

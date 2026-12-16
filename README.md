@@ -1,7 +1,15 @@
-# EndShift（原名：工时娘 · HourCat）v3.5
+# EndShift（原名：工时娘 · HourCat）v3.6
 
 > **《明日方舟：终末地》瑞士平面工业极简风格**的工时、薪资、气象与日常待办终端（**Standard 日间标准 / Nightshift 夜班模式 / Redline 临界红**三态单亮色 · **English / 简体中文 / 繁體中文**纯净单语切换）：上班自动打卡、下班一键收工，全局 24 小时等宽数字，自动核算加班费、**五险一金与个税税后实发**，并内置**语义色阶 7 日气象天文**、**可展开大日历与短信待办日志**、**加固版 WebDAV 静默同步**与**多平台开支智能去重**。  
-> Flutter 原生编译，流畅 60fps，本地优先存储，兼容 v2.0–v3.4 历史版本存档无缝覆盖升级。
+> Flutter 原生编译，流畅 60fps，本地优先存储，兼容 v2.0–v3.5 历史版本存档无缝覆盖升级。
+
+## v3.6 核心升级
+
+- **Google Pay / PayPal 风格十大账单智能分类**：自动归类餐饮、出行、购物、超市、账单、数码、娱乐、健康、办公、其他，兼容全部历史账单自动回溯分类，支持顶部横向分类筛选条。
+- **PayPal 风格年度开支报告**：新增独立「年度报告」界面，包含年度总额/月均、12 个月交互柱状图、分类占比条、年度高频商户榜与单笔最高榜，点击分类/商户可一键跳转 JQL 筛选。
+- **JQL（Jira Query Language）账单搜索**：支持 `category = 餐饮 AND amount >= 20 ORDER BY amount DESC`、`source IN (支付宝, 微信支付)` 等完整 JQL 语法及 CSV 值转义，并兼容纯关键词模糊搜索。
+- **打卡首页一屏现代 Bento 驾驶舱**：采用双栏并排 Bento 布局（本月概览 + 今日待办）与紧凑裂隙舞台，一屏完整展示所有核心信息。
+- **783 条每日不重样哲人名言**：每日按日期自动轮换不同英文/原文名言，点击可随时切换。
 
 ## v3.5 核心升级
 
@@ -58,7 +66,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.5.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
+前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.6.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
 
 ## 开发与构建
 
