@@ -21,7 +21,6 @@ class RecordsPage extends StatefulWidget {
 }
 
 class _RecordsPageState extends State<RecordsPage> {
-  int _subTab = 0; // 0 = Shift Logs, 1 = Tasks & SMS, 2 = Expense Ledger
   bool _syncingSms = false;
 
   @override
@@ -29,6 +28,7 @@ class _RecordsPageState extends State<RecordsPage> {
     final pal = EndShiftColors.of(context);
     final tr = S.of(context);
     final c = widget.controller;
+    final subTab = c.recordsSubTab;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
@@ -41,14 +41,14 @@ class _RecordsPageState extends State<RecordsPage> {
     final monthTasks = c.tasksForMonth(month);
     final monthExpenses = c.expensesForMonth(month);
 
-    final headerTitle = _subTab == 0
+    final headerTitle = subTab == 0
         ? tr.logsTitle
-        : _subTab == 1
+        : subTab == 1
             ? tr.t('Tasks & SMS Log', '待办与短信日志', '待辦與簡訊日誌')
             : tr.segExpenses;
-    final addLabel = _subTab == 0
+    final addLabel = subTab == 0
         ? tr.btnAddLog
-        : _subTab == 1
+        : subTab == 1
             ? tr.t('Add Task', '新增待办', '新增待辦')
             : tr.btnAddExpense;
 
@@ -78,9 +78,9 @@ class _RecordsPageState extends State<RecordsPage> {
                         style: EfActionStyle.primary,
                         height: 38,
                         onTap: () {
-                          if (_subTab == 0) {
+                          if (subTab == 0) {
                             showRecordEditorSheet(context, c);
-                          } else if (_subTab == 1) {
+                          } else if (subTab == 1) {
                             _showAddTaskDialog(context, pal, tr, c);
                           } else {
                             _showAddExpenseDialog(context, pal, tr, c);
@@ -96,20 +96,20 @@ class _RecordsPageState extends State<RecordsPage> {
                 child: EfOptionGrid<int>(
                   columns: 3,
                   itemHeight: 36,
-                  selected: _subTab,
+                  selected: subTab,
                   options: [
                     (0, tr.segShiftLogs),
                     (1, tr.t('Tasks', '待办', '待辦')),
                     (2, tr.segExpenses),
                   ],
-                  onSelected: (v) => setState(() => _subTab = v),
+                  onSelected: (v) => c.setRecordsSubTab(v),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: EfMonthNavigator(controller: c),
               ),
-              if (_subTab == 0) ...[
+              if (subTab == 0) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                   child: _buildMonthStrip(pal, tr, summary),
@@ -131,7 +131,7 @@ class _RecordsPageState extends State<RecordsPage> {
                           ),
                         ),
                 ),
-              ] else if (_subTab == 1) ...[
+              ] else if (subTab == 1) ...[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
                   child: _buildTaskStrip(pal, tr, c, monthTasks),
@@ -161,6 +161,17 @@ class _RecordsPageState extends State<RecordsPage> {
                           style: EfActionStyle.secondary,
                           height: 38,
                           onTap: () => _showPasteSmsDialog(context, pal, tr, c),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 102,
+                        child: EfChamferButton(
+                          label: 'Tasks',
+                          icon: Icons.open_in_new_sharp,
+                          style: EfActionStyle.secondary,
+                          height: 38,
+                          onTap: () => NativeBridge.openGoogleTasks(),
                         ),
                       ),
                     ],
@@ -519,6 +530,36 @@ class _RecordsPageState extends State<RecordsPage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  void _deleteTaskWithUndo(
+    BuildContext context,
+    S tr,
+    AppController c,
+    TaskItem task,
+  ) {
+    final removed = c.deleteTask(task.id);
+    if (removed == null || !context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          content: Text(
+            removed.source == 'sms'
+                ? tr.t(
+                    'Dismissed SMS task (will not rescan)',
+                    '已删除并忽略该短信，下次读取不会重复导入',
+                    '已刪除並忽略該簡訊，下次讀取不會重複匯入',
+                  )
+                : tr.t('Task deleted', '已删除待办', '已刪除待辦'),
+          ),
+          action: SnackBarAction(
+            label: tr.t('Undo', '撤销', '復原'),
+            onPressed: () => c.restoreTask(removed),
+          ),
+        ),
+      );
+  }
+
   Widget _buildTaskRow(
     BuildContext context,
     EndShiftColors pal,
@@ -528,9 +569,36 @@ class _RecordsPageState extends State<RecordsPage> {
   ) {
     final (catLabel, catColor) = _taskCategoryBadge(pal, tr, task.category);
     final dateShort = task.date.length >= 10 ? task.date.substring(5) : task.date;
-    return EfBox(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      onTap: () => c.toggleTaskDone(task.id),
+    return Dismissible(
+      key: ValueKey('rec_task_${task.id}'),
+      direction: DismissDirection.endToStart,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      onDismissed: (_) => _deleteTaskWithUndo(context, tr, c, task),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: pal.danger,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.delete_outline_sharp, size: 18, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(
+              task.source == 'sms'
+                  ? tr.t('Ignore', '删除并忽略', '刪除並忽略')
+                  : tr.t('Delete', '删除', '刪除'),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
+      child: EfBox(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        onTap: () => c.toggleTaskDone(task.id),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -604,13 +672,14 @@ class _RecordsPageState extends State<RecordsPage> {
           ),
           const SizedBox(width: 6),
           GestureDetector(
-            onTap: () => c.deleteTask(task.id),
+            onTap: () => _deleteTaskWithUndo(context, tr, c, task),
             child: Padding(
               padding: const EdgeInsets.all(4),
               child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -983,6 +1052,15 @@ class _RecordsPageState extends State<RecordsPage> {
                     ),
                   ],
                 ),
+                if (exp.note.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    exp.note,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: pal.restAccent, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ],
             ),
           ),

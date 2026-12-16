@@ -16,6 +16,7 @@ class AppState {
   Set<String> restDays; // 休息日集合
   List<ExpenseRecord> expenses; // v2.2 开支账单
   List<TaskItem> tasks; // v2.3 每日待办与短信任务日志
+  Set<String> dismissedSmsKeys; // v2.4 左滑删除/忽略的短信指纹黑名单
   String updatedAt; // ISO8601 时间戳（用于多端 WebDAV 智能合并）
 
   AppState({
@@ -25,9 +26,11 @@ class AppState {
     required this.restDays,
     List<ExpenseRecord>? expenses,
     List<TaskItem>? tasks,
+    Set<String>? dismissedSmsKeys,
     this.updatedAt = '',
   })  : expenses = expenses ?? [],
-        tasks = tasks ?? [];
+        tasks = tasks ?? [],
+        dismissedSmsKeys = dismissedSmsKeys ?? {};
 }
 
 class Store {
@@ -82,6 +85,7 @@ class Store {
       'restDays': state.restDays.toList(),
       'expenses': state.expenses.map((e) => e.toJson()).toList(),
       'tasks': state.tasks.map((t) => t.toJson()).toList(),
+      'dismissedSmsKeys': state.dismissedSmsKeys.toList(),
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
@@ -169,6 +173,11 @@ class Store {
         }
       }
 
+      final dismissedSmsKeys = (data['dismissedSmsKeys'] is List ? data['dismissedSmsKeys'] as List : const [])
+          .map((e) => e.toString())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+
       final updatedAt = data['updatedAt']?.toString() ??
           data['exportedAt']?.toString() ??
           '';
@@ -180,6 +189,7 @@ class Store {
         restDays: restDays,
         expenses: expenses,
         tasks: tasks,
+        dismissedSmsKeys: dismissedSmsKeys,
         updatedAt: updatedAt,
       );
     } catch (_) {
@@ -237,7 +247,8 @@ class Store {
     final mergedExpenses = expMap.values.toList()
       ..sort((a, b) => '${b.date} ${b.time}'.compareTo('${a.date} ${a.time}'));
 
-    // 4. 合并待办任务（按 sourceHash / id 去重）
+    // 4. 合并待办任务与已忽略短信黑名单
+    final mergedDismissed = <String>{...remote.dismissedSmsKeys, ...local.dismissedSmsKeys};
     final taskMap = <String, TaskItem>{};
     for (final t in remote.tasks) {
       final k = t.sourceHash.isNotEmpty ? 'h_${t.sourceHash}' : t.id;
@@ -254,7 +265,9 @@ class Store {
         taskMap[k] = t;
       }
     }
-    final mergedTasks = taskMap.values.toList()
+    final mergedTasks = taskMap.values
+        .where((t) => t.sourceHash.isEmpty || !mergedDismissed.contains(t.sourceHash))
+        .toList()
       ..sort((a, b) {
         if (a.done != b.done) return a.done ? 1 : -1;
         final dc = b.date.compareTo(a.date);
@@ -272,6 +285,7 @@ class Store {
       restDays: mergedRest,
       expenses: mergedExpenses,
       tasks: mergedTasks,
+      dismissedSmsKeys: mergedDismissed,
       updatedAt: DateTime.now().toIso8601String(),
     );
   }

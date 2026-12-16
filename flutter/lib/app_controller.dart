@@ -49,6 +49,7 @@ class AppController extends ChangeNotifier {
   Quote footQuote = quotes.length > 1 ? quotes[1] : quotes.first;
 
   int tabIndex = 0;
+  int recordsSubTab = 0; // 0 = Shifts, 1 = Tasks, 2 = Expenses
   String themeVariant = 'standard'; // standard / nightshift / redline
   String mascotMode = 'endfield'; // endfield / minimal
   String langMode = 'en'; // en (default) / zh / zh_TW
@@ -178,6 +179,17 @@ class AppController extends ChangeNotifier {
 
   void setTab(int i) {
     tabIndex = i;
+    notifyListeners();
+  }
+
+  void setRecordsSubTab(int subTab) {
+    recordsSubTab = subTab;
+    notifyListeners();
+  }
+
+  void openRecordsSubTab(int subTab) {
+    recordsSubTab = subTab;
+    tabIndex = 1;
     notifyListeners();
   }
 
@@ -436,8 +448,39 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void deleteTask(String id) {
-    _state.tasks.removeWhere((t) => t.id == id);
+  /// 首页「今日待办」专用：仅返回未完成项，按最新创建/提取倒序排列
+  List<TaskItem> todayPendingTasks() {
+    final list = todayTasks().where((t) => !t.done).toList();
+    list.sort((a, b) {
+      final cCmp = b.createdAt.compareTo(a.createdAt);
+      if (cCmp != 0) return cCmp;
+      return b.time.compareTo(a.time);
+    });
+    return list;
+  }
+
+  /// 删除或左滑忽略待办；若来自短信则写入 dismissedSmsKeys 黑名单防止下次重扫
+  TaskItem? deleteTask(String id) {
+    final idx = _state.tasks.indexWhere((t) => t.id == id);
+    if (idx < 0) return null;
+    final removed = _state.tasks.removeAt(idx);
+    if (removed.sourceHash.isNotEmpty) {
+      _state.dismissedSmsKeys = {..._state.dismissedSmsKeys, removed.sourceHash};
+    }
+    save();
+    notifyListeners();
+    return removed;
+  }
+
+  /// 撤销删除：恢复待办并移出短信黑名单
+  void restoreTask(TaskItem task) {
+    if (task.sourceHash.isNotEmpty) {
+      _state.dismissedSmsKeys =
+          _state.dismissedSmsKeys.where((h) => h != task.sourceHash).toSet();
+    }
+    if (!_state.tasks.any((t) => t.id == task.id)) {
+      _state.tasks = [task, ..._state.tasks];
+    }
     save();
     notifyListeners();
   }
@@ -447,7 +490,11 @@ class AppController extends ChangeNotifier {
   }) async {
     final resp = await NativeBridge.readRecentSms(days: days);
     if (!resp.ok) return (resp, null);
-    final parsed = SmsTaskParser.mergeFromSms(_state.tasks, resp.messages);
+    final parsed = SmsTaskParser.mergeFromSms(
+      _state.tasks,
+      resp.messages,
+      dismissedHashes: _state.dismissedSmsKeys,
+    );
     _state.tasks = parsed.tasks;
     await save();
     notifyListeners();
@@ -455,7 +502,11 @@ class AppController extends ChangeNotifier {
   }
 
   SmsParseBatchResult importTasksFromText(String rawText) {
-    final parsed = SmsTaskParser.mergeFromPastedText(_state.tasks, rawText);
+    final parsed = SmsTaskParser.mergeFromPastedText(
+      _state.tasks,
+      rawText,
+      dismissedHashes: _state.dismissedSmsKeys,
+    );
     _state.tasks = parsed.tasks;
     save();
     notifyListeners();

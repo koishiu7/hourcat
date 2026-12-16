@@ -130,7 +130,7 @@ class SmsTaskParser {
     if (isOtpOnly) return null;
 
     final senderTag = _extractBracketSender(body) ?? msg.address.trim();
-    final hash = _stableHash('${msg.id}|${msg.receivedAt.millisecondsSinceEpoch}|$body');
+    final hash = msg.id.startsWith('paste_') ? _stableHash('paste|$body') : _stableHash('${msg.id}|${msg.receivedAt.millisecondsSinceEpoch}|$body');
     final defaultDate = Pay.dateKey(msg.receivedAt);
 
     // 1. Express / Delivery Pickup Code (快递取件码)
@@ -231,12 +231,14 @@ class SmsTaskParser {
   /// Parse multiple SMS messages and merge into existing tasks with deduplication.
   static SmsParseBatchResult mergeFromSms(
     List<TaskItem> existing,
-    List<RawSmsMessage> messages,
-  ) {
+    List<RawSmsMessage> messages, {
+    Set<String> dismissedHashes = const {},
+  }) {
     final list = List<TaskItem>.from(existing);
     final seenHashes = <String>{
       for (final t in list)
         if (t.sourceHash.isNotEmpty) t.sourceHash,
+      ...dismissedHashes,
     };
 
     int added = 0;
@@ -268,6 +270,7 @@ class SmsTaskParser {
     List<TaskItem> existing,
     String rawText, {
     DateTime? now,
+    Set<String> dismissedHashes = const {},
   }) {
     final ts = now ?? DateTime.now();
     final blocks = rawText
@@ -292,12 +295,12 @@ class SmsTaskParser {
         receivedAt: ts,
       ));
     }
-    final res = mergeFromSms(existing, msgs);
+    final res = mergeFromSms(existing, msgs, dismissedHashes: dismissedHashes);
     // If user explicitly pasted a single note that didn't match SMS keywords, create a general task so it's never lost
     if (res.addedCount == 0 && res.skippedDuplicateCount == 0 && blocks.length == 1) {
       final txt = blocks.first;
       final hash = _stableHash('paste|$txt');
-      final already = existing.any((t) => t.sourceHash == hash);
+      final already = existing.any((t) => t.sourceHash == hash) || dismissedHashes.contains(hash);
       if (already) {
         return SmsParseBatchResult(
           tasks: existing,
@@ -484,6 +487,17 @@ class NativeBridge {
       return const NativePickedFile(ok: false, error: 'File picker is supported on Android');
     } catch (e) {
       return NativePickedFile(ok: false, error: e.toString());
+    }
+  }
+
+  /// Launch installed Google Tasks app or fall back to https://tasks.google.com/
+  static Future<bool> openGoogleTasks() async {
+    try {
+      final raw = await _ch.invokeMethod<dynamic>('openGoogleTasks');
+      if (raw is Map && raw['status']?.toString() == 'ok') return true;
+      return false;
+    } catch (_) {
+      return false;
     }
   }
 }

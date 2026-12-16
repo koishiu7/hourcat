@@ -22,6 +22,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   Timer? _timer;
+  final Set<String> _completingTaskIds = {};
   DateTime _now = DateTime.now();
 
   @override
@@ -805,16 +806,27 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 今日待办与短信任务日志卡片：一眼看到今天要做什么，一键勾选 / 读取短信 / 新建待办
+  /// 今日待办与短信任务日志卡片（严格上限 3 条未完成 + 勾选平滑淡出 + 左滑删除防重扫 + 溢出直达全部）
   Widget _buildTodayTasksPanel(
     BuildContext context,
     EndShiftColors pal,
     AppController c,
     String today,
   ) {
+    const int maxVisible = 3;
     final tr = S.of(context);
-    final todayList = c.tasksForDate(today);
-    final pendingCount = todayList.where((t) => !t.done).length;
+    final allToday = c.tasksForDate(today);
+    final pendingList = c.todayPendingTasks();
+    final pendingCount = pendingList.length;
+    final doneCount = allToday.length - pendingCount;
+    final visible = pendingList.take(maxVisible).toList();
+    final overflowCount = pendingCount - visible.length;
+
+    final titleText = pendingCount > maxVisible
+        ? '${tr.todayTasksTitle} ($maxVisible/$pendingCount)'
+        : pendingCount > 0
+            ? '${tr.todayTasksTitle} ($pendingCount)'
+            : tr.todayTasksTitle;
 
     return EfBox(
       padding: const EdgeInsets.all(14),
@@ -822,9 +834,7 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           EfSectionHeader(
-            title: pendingCount > 0
-                ? '${tr.todayTasksTitle} ($pendingCount)'
-                : tr.todayTasksTitle,
+            title: titleText,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -845,10 +855,12 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           const SizedBox(height: 10),
-          if (todayList.isEmpty)
+          if (visible.isEmpty)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _showQuickAddTaskDialog(context, pal, tr, c, today),
+              onTap: () => doneCount > 0
+                  ? c.openRecordsSubTab(1)
+                  : _showQuickAddTaskDialog(context, pal, tr, c, today),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                 decoration: BoxDecoration(
@@ -857,15 +869,27 @@ class _HomePageState extends State<HomePage> {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.check_circle_outline_sharp, size: 15, color: pal.ink2),
+                    Icon(
+                      doneCount > 0
+                          ? Icons.task_alt_sharp
+                          : Icons.check_circle_outline_sharp,
+                      size: 15,
+                      color: doneCount > 0 ? pal.restAccent : pal.ink2,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        tr.t(
-                          'No tasks today — tap Add or Sync SMS',
-                          '今日暂无待办 · 点击添加或读取短信生成任务',
-                          '今日暫無待辦 · 點擊新增或讀取簡訊產生任務',
-                        ),
+                        doneCount > 0
+                            ? tr.t(
+                                'All $doneCount tasks completed · View archive →',
+                                '今日 $doneCount 条待办已全部完成 · 查看归档 →',
+                                '今日 $doneCount 筆待辦已全部完成 · 查看歸檔 →',
+                              )
+                            : tr.t(
+                                'No tasks today — tap Add or Sync SMS',
+                                '今日暂无待办 · 点击添加或读取短信生成任务',
+                                '今日暫無待辦 · 點擊新增或讀取簡訊產生任務',
+                              ),
                         style: TextStyle(fontSize: 11.5, color: pal.ink2),
                       ),
                     ),
@@ -873,9 +897,42 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             )
-          else
-            for (int i = 0; i < todayList.length && i < 5; i++)
-              _buildTodayTaskItem(pal, tr, c, todayList[i], i > 0),
+          else ...[
+            for (int i = 0; i < visible.length; i++)
+              _buildTodayTaskItem(context, pal, tr, c, visible[i], i > 0),
+            if (overflowCount > 0) ...[
+              const SizedBox(height: 6),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => c.openRecordsSubTab(1),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: pal.subPanel,
+                    border: Border.all(color: pal.rule),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr.t(
+                          '$overflowCount more pending tasks · View all',
+                          '还有 $overflowCount 条待办未显示 · 查看全部',
+                          '還有 $overflowCount 筆待辦未顯示 · 查看全部',
+                        ),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: pal.ink2,
+                        ),
+                      ),
+                      Icon(Icons.arrow_forward_sharp, size: 14, color: pal.ink),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
@@ -915,67 +972,137 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  void _completeTaskWithFade(AppController c, TaskItem task) {
+    if (_completingTaskIds.contains(task.id)) return;
+    setState(() => _completingTaskIds.add(task.id));
+    Future.delayed(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      c.toggleTaskDone(task.id);
+      setState(() => _completingTaskIds.remove(task.id));
+    });
+  }
+
+  void _dismissTaskWithUndo(BuildContext context, S tr, AppController c, TaskItem task) {
+    final removed = c.deleteTask(task.id);
+    if (removed == null || !context.mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          content: Text(
+            removed.source == 'sms'
+                ? tr.t(
+                    'Dismissed SMS task (will not rescan)',
+                    '已删除并忽略该短信，下次读取不会重复导入',
+                    '已刪除並忽略該簡訊，下次讀取不會重複匯入',
+                  )
+                : tr.t('Task deleted', '已删除待办', '已刪除待辦'),
+          ),
+          action: SnackBarAction(
+            label: tr.t('Undo', '撤销', '復原'),
+            onPressed: () => c.restoreTask(removed),
+          ),
+        ),
+      );
+  }
+
   Widget _buildTodayTaskItem(
+    BuildContext context,
     EndShiftColors pal,
     S tr,
     AppController c,
     TaskItem task,
     bool showBorder,
   ) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => c.toggleTaskDone(task.id),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          border: showBorder
-              ? Border(top: BorderSide(color: pal.rule, width: 1.0))
-              : null,
-        ),
+    final isCompleting = _completingTaskIds.contains(task.id);
+    return Dismissible(
+      key: ValueKey('home_task_${task.id}'),
+      direction: DismissDirection.endToStart,
+      dismissThresholds: const {DismissDirection.endToStart: 0.35},
+      onDismissed: (_) => _dismissTaskWithUndo(context, tr, c, task),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        color: pal.danger,
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              task.done
-                  ? Icons.check_box_sharp
-                  : Icons.check_box_outline_blank_sharp,
-              size: 18,
-              color: task.done ? pal.restAccent : pal.ink,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                task.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: task.done ? pal.ink2 : pal.ink,
-                  decoration: task.done ? TextDecoration.lineThrough : null,
-                ),
-              ),
-            ),
-            if (task.time.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              Text(
-                task.time,
-                style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.2),
-              ),
-            ],
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-              color: task.source == 'sms' ? pal.weatherRain.withValues(alpha: 0.14) : pal.subPanel,
-              child: Text(
-                tr.taskCategoryLabel(task.category),
-                style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w700,
-                  color: task.source == 'sms' ? pal.weatherRain : pal.ink2,
-                ),
+            const Icon(Icons.delete_outline_sharp, size: 16, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              tr.t('Delete', '删除', '刪除'),
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
               ),
             ),
           ],
+        ),
+      ),
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 350),
+        opacity: isCompleting ? 0.32 : 1.0,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _completeTaskWithFade(c, task),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: pal.panel,
+              border: showBorder
+                  ? Border(top: BorderSide(color: pal.rule, width: 1.0))
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isCompleting
+                      ? Icons.check_box_sharp
+                      : Icons.check_box_outline_blank_sharp,
+                  size: 18,
+                  color: isCompleting ? pal.restAccent : pal.ink,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: isCompleting ? pal.ink2 : pal.ink,
+                      decoration: isCompleting ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+                if (task.time.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    task.time,
+                    style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.2),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  color: task.source == 'sms'
+                      ? pal.weatherRain.withValues(alpha: 0.14)
+                      : pal.subPanel,
+                  child: Text(
+                    tr.taskCategoryLabel(task.category),
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: task.source == 'sms' ? pal.weatherRain : pal.ink2,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

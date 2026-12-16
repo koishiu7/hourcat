@@ -1,7 +1,16 @@
-# EndShift（原名：工时娘 · HourCat）v3.3
+# EndShift（原名：工时娘 · HourCat）v3.4
 
 > **《明日方舟：终末地》瑞士平面工业极简风格**的工时、薪资、气象与日常待办终端（**Standard 日间标准 / Nightshift 夜班模式 / Redline 临界红**三态单亮色 · **English / 简体中文 / 繁體中文**纯净单语切换）：上班自动打卡、下班一键收工，全局 24 小时等宽数字，自动核算加班费、**五险一金与个税税后实发**，并内置**语义色阶 7 日气象天文**、**可展开大日历与短信待办日志**、**加固版 WebDAV 静默同步**与**多平台开支智能去重**。  
-> Flutter 原生编译，流畅 60fps，本地优先存储，兼容 v2.0–v3.2 历史版本存档无缝覆盖升级。
+> Flutter 原生编译，流畅 60fps，本地优先存储，兼容 v2.0–v3.3 历史版本存档无缝覆盖升级。
+
+## v3.4 核心升级
+
+- **短信待办左滑删除 + 黑名单防重扫 + 撤销**：首页与记录页待办均支持左滑（35% 阈值）快速删除并弹出 4 秒撤销条；左滑/删除短信待办自动写入持久化 `dismissedSmsKeys` 黑名单（随 JSON / WebDAV 同步），下次读取短信不再重复导入。
+- **首页「今日待办」限 3 条 + 勾选自动淡出**：首页仅展示最新 3 条未完成待办，勾选后淡出移入「记录 → 待办」已完成区，超出时显示 `3/N` 角标与底部一键跳转栏，保持首屏紧凑。
+- **Google Tasks 一键直达**：在「记录 → 待办」新增轻量 `Tasks` 快捷入口，直接呼起 Google Tasks 应用（未安装自动打开网页版），零 OAuth 维护负担。
+- **支付宝 / 微信 CSV 账单导入修复 & 四步反复买退清洗管道**：
+  - 放宽 Android SAF 选择器至纯 `*/*` 解决 `.csv`/`.json` 灰选问题，自动剥离 UTF-8 BOM 并兼容 GB18030/GBK。
+  - 跳过微信/支付宝文件头说明行与 `不计收支`/零钱通/余额宝/信用卡还款；整数分运算防精度误差；按时间正序对账解决倒序 CSV 退款漏抵消；支持同单号部分退款备注（`已抵扣退款 ¥xx.xx`）与 30 天内无关联单号 1-to-1 LIFO 反复买退消除。
 
 ## v3.3 核心特性
 
@@ -43,7 +52,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.3.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
+前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.4.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
 
 ## 开发与构建
 
@@ -53,7 +62,7 @@ cd flutter
 # 安装依赖
 flutter pub get
 
-# 运行全部单元测试与 360dp UI 烟雾测试（47 项）
+# 运行全部单元测试与 360dp UI 烟雾测试（52 项）
 flutter test
 
 # 本地运行
@@ -66,7 +75,7 @@ flutter build apk --release
 ## 目录结构
 
 ```
-flutter/                         Flutter 原生源码（当前主版本 v3.3.0）
+flutter/                         Flutter 原生源码（当前主版本 v3.4.0）
   android/                       Android 原生配置与 MethodChannel（SAF 文件选择 + 可选短信读取）
   lib/
     main.dart                    应用入口、三语本地化与纯净单语工业底栏
@@ -95,6 +104,7 @@ flutter/                         Flutter 原生源码（当前主版本 v3.3.0�
     logic_test.dart              薪资、社保个税、农历、节假日、天气与补记回归测试
     v32_features_test.dart       开支去重、Schema 合并、扩展气象与名言测试
     v33_features_test.dart       短信待办提取、JSON 加固解析、WebDAV 路径与自动跳月测试
+    v34_features_test.dart       短信黑名单撤销、Schema 合并、脏 CSV 与四步反复买退测试
     ui_smoke_test.dart           360×800 窄屏零溢位 UI 烟雾测试
   assets/images/                 官方超清精裁角色立绘与应用图标
 

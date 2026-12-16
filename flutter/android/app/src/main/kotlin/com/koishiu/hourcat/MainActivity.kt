@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.koishiu.hourcat/native"
         private const val REQ_READ_SMS = 9101
         private const val REQ_PICK_FILE = 9102
+        private const val GOOGLE_TASKS_PKG = "com.google.android.apps.tasks"
     }
 
     private var pendingSmsResult: MethodChannel.Result? = null
@@ -39,9 +40,31 @@ class MainActivity : FlutterActivity() {
                     "pickTextFile" -> {
                         handlePickFile(result)
                     }
+                    "openGoogleTasks" -> {
+                        handleOpenGoogleTasks(result)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun handleOpenGoogleTasks(result: MethodChannel.Result) {
+        try {
+            val launchIntent = packageManager.getLaunchIntentForPackage(GOOGLE_TASKS_PKG)
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(launchIntent)
+                result.success(mapOf("status" to "ok", "target" to "app"))
+                return
+            }
+            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://tasks.google.com/")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(webIntent)
+            result.success(mapOf("status" to "ok", "target" to "web"))
+        } catch (e: Exception) {
+            result.success(mapOf("status" to "error", "error" to (e.message ?: "Failed to open Google Tasks")))
+        }
     }
 
     private fun handleReadSms(days: Int, result: MethodChannel.Result) {
@@ -109,13 +132,11 @@ class MainActivity : FlutterActivity() {
     private fun handlePickFile(result: MethodChannel.Result) {
         try {
             pendingFileResult = result
+            // Use pure "*/*" without EXTRA_MIME_TYPES so Android SAF never greys out .csv/.json
+            // files whose provider reports application/octet-stream or text/comma-separated-values.
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
-                putExtra(
-                    Intent.EXTRA_MIME_TYPES,
-                    arrayOf("application/json", "text/csv", "text/plain", "text/comma-separated-values", "*/*")
-                )
             }
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_PICK_FILE)
@@ -180,7 +201,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun decodeUtf8OrGbk(bytes: ByteArray): String {
-        return try {
+        val raw = try {
             val decoder = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
@@ -192,5 +213,6 @@ class MainActivity : FlutterActivity() {
                 String(bytes, Charsets.UTF_8)
             }
         }
+        return raw.removePrefix("\uFEFF")
     }
 }
