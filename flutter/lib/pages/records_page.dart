@@ -21,6 +21,7 @@ class RecordsPage extends StatefulWidget {
 }
 
 class _RecordsPageState extends State<RecordsPage> {
+  bool _showAllExpenses = false;
   bool _syncingSms = false;
 
   @override
@@ -204,7 +205,7 @@ class _RecordsPageState extends State<RecordsPage> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Row(
                     children: [
                       Expanded(
@@ -229,21 +230,38 @@ class _RecordsPageState extends State<RecordsPage> {
                     ],
                   ),
                 ),
+                if (c.expenses.length > monthExpenses.length || _showAllExpenses)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: EfOptionGrid<bool>(
+                      columns: 2,
+                      itemHeight: 32,
+                      selected: _showAllExpenses,
+                      options: [
+                        (false, tr.t('This Month (${monthExpenses.length})', '本月 (${monthExpenses.length})', '本月 (${monthExpenses.length})')),
+                        (true, tr.t('All Months (${c.expenses.length})', '全部月份 (${c.expenses.length})', '全部月份 (${c.expenses.length})')),
+                      ],
+                      onSelected: (v) => setState(() => _showAllExpenses = v),
+                    ),
+                  ),
                 Expanded(
-                  child: monthExpenses.isEmpty
+                  child: (_showAllExpenses ? c.expenses : monthExpenses).isEmpty
                       ? _buildEmptyExpenses(context, pal, tr, c)
                       : ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                          itemCount: monthExpenses.length,
+                          itemCount: (_showAllExpenses ? c.expenses : monthExpenses).length,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, i) => _buildExpenseRow(
-                            context,
-                            pal,
-                            tr,
-                            c,
-                            monthExpenses[i],
-                            i + 1,
-                          ),
+                          itemBuilder: (context, i) {
+                            final list = _showAllExpenses ? c.expenses : monthExpenses;
+                            return _buildExpenseRow(
+                              context,
+                              pal,
+                              tr,
+                              c,
+                              list[i],
+                              i + 1,
+                            );
+                          },
                         ),
                 ),
               ],

@@ -214,7 +214,7 @@ class _HomePageState extends State<HomePage> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 68),
                       child: Text(
-                        w.city.replaceFirst('东莞', ''),
+                        w.city.startsWith('东莞') && w.city.length > 2 ? w.city.substring(2) : w.city,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -240,7 +240,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      c.weatherLoading ? tr.fetching : c.city.replaceFirst('东莞', ''),
+                      c.weatherLoading ? tr.fetching : (c.city.startsWith('东莞') && c.city.length > 2 ? c.city.substring(2) : c.city),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -270,8 +270,10 @@ class _HomePageState extends State<HomePage> {
     final tr = S.of(context);
     final (tag, msg, isActiveAccent) =
         _conciseStatus(tr, c, rec, isRest, dayType, calc);
-    final latStr = '${c.cityInfo.lat.toStringAsFixed(2)}°N';
-    final lonStr = '${c.cityInfo.lon.toStringAsFixed(2)}°E';
+    final latDir = c.cityInfo.lat >= 0 ? 'N' : 'S';
+    final lonDir = c.cityInfo.lon >= 0 ? 'E' : 'W';
+    final latStr = '${c.cityInfo.lat.abs().toStringAsFixed(2)}°$latDir';
+    final lonStr = '${c.cityInfo.lon.abs().toStringAsFixed(2)}°$lonDir';
     final accentBar = isRest
         ? pal.restAccent
         : (isActiveAccent ? pal.signal : pal.ink);
@@ -390,7 +392,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        c.city,
+                        '${c.activeRegion.code} · ${c.city}',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,

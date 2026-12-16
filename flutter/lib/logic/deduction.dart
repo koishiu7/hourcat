@@ -34,6 +34,353 @@ class DongguanStandards {
   static const double taxThreshold = 5000.0;
 }
 
+/// 城市 / 地区五险一金与最低工资标准档案（支持广东、福建、湖南、一线与国际通用）
+class RegionProfile {
+  final String id;
+  final String code; // 工业 HUD 区域代号，如 DG / SZ / XM / QZ / CS / CD / INTL
+  final String groupZh;
+  final String groupEn;
+  final String nameZh;
+  final String nameTw;
+  final String nameEn;
+  final String defaultCity; // 联动天气与经纬度的默认城市名
+  final double minWage; // 当地最低工资（用作默认加班基数）
+  final double pensionMinBase;
+  final double pensionMaxBase;
+  final double pensionRate;
+  final double medicalMinBase;
+  final double medicalMaxBase;
+  final double medicalSingleRate;
+  final double medicalCombinedRate;
+  final double unemploymentMinBase;
+  final double unemploymentMaxBase;
+  final double unemploymentRate;
+  final double housingFundMinBase;
+  final double housingFundMaxBase;
+  final double taxThreshold;
+  final bool defaultCombinedMedical;
+
+  const RegionProfile({
+    required this.id,
+    required this.code,
+    required this.groupZh,
+    required this.groupEn,
+    required this.nameZh,
+    required this.nameTw,
+    required this.nameEn,
+    required this.defaultCity,
+    required this.minWage,
+    required this.pensionMinBase,
+    required this.pensionMaxBase,
+    this.pensionRate = 0.08,
+    required this.medicalMinBase,
+    required this.medicalMaxBase,
+    this.medicalSingleRate = 0.005,
+    this.medicalCombinedRate = 0.02,
+    required this.unemploymentMinBase,
+    required this.unemploymentMaxBase,
+    this.unemploymentRate = 0.002,
+    required this.housingFundMinBase,
+    required this.housingFundMaxBase,
+    this.taxThreshold = 5000.0,
+    this.defaultCombinedMedical = true,
+  });
+}
+
+const List<RegionProfile> regionProfiles = [
+  // ---- 广东 Guangdong ----
+  RegionProfile(
+    id: 'dongguan',
+    code: 'DG',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '东莞',
+    nameTw: '東莞',
+    nameEn: 'Dongguan',
+    defaultCity: '东莞大宁',
+    minWage: 2300.0,
+    pensionMinBase: 5521.0,
+    pensionMaxBase: 27603.0,
+    medicalMinBase: 4775.0,
+    medicalMaxBase: 27549.0,
+    unemploymentMinBase: 2300.0,
+    unemploymentMaxBase: 27702.0,
+    housingFundMinBase: 2300.0,
+    housingFundMaxBase: 27700.0,
+    defaultCombinedMedical: false,
+  ),
+  RegionProfile(
+    id: 'shenzhen',
+    code: 'SZ',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '深圳',
+    nameTw: '深圳',
+    nameEn: 'Shenzhen',
+    defaultCity: '深圳',
+    minWage: 2520.0,
+    pensionMinBase: 4492.0,
+    pensionMaxBase: 27501.0,
+    medicalMinBase: 6733.0,
+    medicalMaxBase: 33666.0,
+    unemploymentMinBase: 2520.0,
+    unemploymentMaxBase: 27501.0,
+    housingFundMinBase: 2520.0,
+    housingFundMaxBase: 43659.0,
+  ),
+  RegionProfile(
+    id: 'guangzhou',
+    code: 'GZ',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '广州',
+    nameTw: '廣州',
+    nameEn: 'Guangzhou',
+    defaultCity: '广州',
+    minWage: 2500.0,
+    pensionMinBase: 5510.0,
+    pensionMaxBase: 27549.0,
+    medicalMinBase: 6236.0,
+    medicalMaxBase: 31179.0,
+    unemploymentMinBase: 2500.0,
+    unemploymentMaxBase: 39579.0,
+    housingFundMinBase: 2500.0,
+    housingFundMaxBase: 39579.0,
+  ),
+  RegionProfile(
+    id: 'foshan',
+    code: 'FS',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '佛山',
+    nameTw: '佛山',
+    nameEn: 'Foshan',
+    defaultCity: '佛山',
+    minWage: 2080.0,
+    pensionMinBase: 4775.0,
+    pensionMaxBase: 27549.0,
+    medicalMinBase: 4775.0,
+    medicalMaxBase: 27549.0,
+    unemploymentMinBase: 2080.0,
+    unemploymentMaxBase: 27549.0,
+    housingFundMinBase: 2080.0,
+    housingFundMaxBase: 28770.0,
+  ),
+  RegionProfile(
+    id: 'zhuhai',
+    code: 'ZH',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '珠海',
+    nameTw: '珠海',
+    nameEn: 'Zhuhai',
+    defaultCity: '珠海',
+    minWage: 2080.0,
+    pensionMinBase: 4775.0,
+    pensionMaxBase: 27549.0,
+    medicalMinBase: 4775.0,
+    medicalMaxBase: 27549.0,
+    unemploymentMinBase: 2080.0,
+    unemploymentMaxBase: 27549.0,
+    housingFundMinBase: 2080.0,
+    housingFundMaxBase: 31176.0,
+  ),
+  RegionProfile(
+    id: 'huizhou',
+    code: 'HZ',
+    groupZh: '广东',
+    groupEn: 'Guangdong',
+    nameZh: '惠州',
+    nameTw: '惠州',
+    nameEn: 'Huizhou',
+    defaultCity: '惠州',
+    minWage: 1850.0,
+    pensionMinBase: 4775.0,
+    pensionMaxBase: 27549.0,
+    medicalMinBase: 4775.0,
+    medicalMaxBase: 27549.0,
+    unemploymentMinBase: 1850.0,
+    unemploymentMaxBase: 27549.0,
+    housingFundMinBase: 1850.0,
+    housingFundMaxBase: 26184.0,
+  ),
+  // ---- 福建 Fujian ----
+  RegionProfile(
+    id: 'xiamen',
+    code: 'XM',
+    groupZh: '福建',
+    groupEn: 'Fujian',
+    nameZh: '厦门',
+    nameTw: '廈門',
+    nameEn: 'Xiamen',
+    defaultCity: '厦门',
+    minWage: 2265.0,
+    pensionMinBase: 4433.0,
+    pensionMaxBase: 22164.0,
+    medicalMinBase: 4433.0,
+    medicalMaxBase: 22164.0,
+    unemploymentMinBase: 2265.0,
+    unemploymentMaxBase: 22164.0,
+    unemploymentRate: 0.005,
+    housingFundMinBase: 2265.0,
+    housingFundMaxBase: 34191.0,
+  ),
+  RegionProfile(
+    id: 'quanzhou',
+    code: 'QZ',
+    groupZh: '福建',
+    groupEn: 'Fujian',
+    nameZh: '泉州',
+    nameTw: '泉州',
+    nameEn: 'Quanzhou',
+    defaultCity: '泉州',
+    minWage: 2195.0,
+    pensionMinBase: 4433.0,
+    pensionMaxBase: 22164.0,
+    medicalMinBase: 4433.0,
+    medicalMaxBase: 22164.0,
+    unemploymentMinBase: 2195.0,
+    unemploymentMaxBase: 22164.0,
+    unemploymentRate: 0.005,
+    housingFundMinBase: 2195.0,
+    housingFundMaxBase: 26646.0,
+  ),
+  // ---- 湖南 Hunan ----
+  RegionProfile(
+    id: 'changsha',
+    code: 'CS',
+    groupZh: '湖南',
+    groupEn: 'Hunan',
+    nameZh: '长沙',
+    nameTw: '長沙',
+    nameEn: 'Changsha',
+    defaultCity: '长沙',
+    minWage: 2100.0,
+    pensionMinBase: 4027.0,
+    pensionMaxBase: 20133.0,
+    medicalMinBase: 4027.0,
+    medicalMaxBase: 20133.0,
+    unemploymentMinBase: 2100.0,
+    unemploymentMaxBase: 20133.0,
+    unemploymentRate: 0.003,
+    housingFundMinBase: 2100.0,
+    housingFundMaxBase: 31300.0,
+  ),
+  RegionProfile(
+    id: 'changde',
+    code: 'CD',
+    groupZh: '湖南',
+    groupEn: 'Hunan',
+    nameZh: '常德',
+    nameTw: '常德',
+    nameEn: 'Changde',
+    defaultCity: '常德',
+    minWage: 1900.0,
+    pensionMinBase: 4027.0,
+    pensionMaxBase: 20133.0,
+    medicalMinBase: 4027.0,
+    medicalMaxBase: 20133.0,
+    unemploymentMinBase: 1900.0,
+    unemploymentMaxBase: 20133.0,
+    unemploymentRate: 0.003,
+    housingFundMinBase: 1900.0,
+    housingFundMaxBase: 22500.0,
+  ),
+  // ---- 一线与国际 Major & Global ----
+  RegionProfile(
+    id: 'shanghai',
+    code: 'SH',
+    groupZh: '全国/国际',
+    groupEn: 'National & Global',
+    nameZh: '上海',
+    nameTw: '上海',
+    nameEn: 'Shanghai',
+    defaultCity: '上海',
+    minWage: 2690.0,
+    pensionMinBase: 7384.0,
+    pensionMaxBase: 36921.0,
+    medicalMinBase: 7384.0,
+    medicalMaxBase: 36921.0,
+    unemploymentMinBase: 7384.0,
+    unemploymentMaxBase: 36921.0,
+    unemploymentRate: 0.005,
+    housingFundMinBase: 2690.0,
+    housingFundMaxBase: 36921.0,
+  ),
+  RegionProfile(
+    id: 'beijing',
+    code: 'BJ',
+    groupZh: '全国/国际',
+    groupEn: 'National & Global',
+    nameZh: '北京',
+    nameTw: '北京',
+    nameEn: 'Beijing',
+    defaultCity: '北京',
+    minWage: 2420.0,
+    pensionMinBase: 6821.0,
+    pensionMaxBase: 35283.0,
+    medicalMinBase: 6821.0,
+    medicalMaxBase: 35283.0,
+    unemploymentMinBase: 6821.0,
+    unemploymentMaxBase: 35283.0,
+    unemploymentRate: 0.005,
+    housingFundMinBase: 2420.0,
+    housingFundMaxBase: 35283.0,
+  ),
+  RegionProfile(
+    id: 'hongkong',
+    code: 'HK',
+    groupZh: '全国/国际',
+    groupEn: 'National & Global',
+    nameZh: '香港',
+    nameTw: '香港',
+    nameEn: 'Hong Kong',
+    defaultCity: '香港',
+    minWage: 8000.0,
+    pensionMinBase: 7100.0,
+    pensionMaxBase: 30000.0,
+    pensionRate: 0.05,
+    medicalMinBase: 0.0,
+    medicalMaxBase: 0.0,
+    medicalSingleRate: 0.0,
+    medicalCombinedRate: 0.0,
+    unemploymentMinBase: 0.0,
+    unemploymentMaxBase: 0.0,
+    unemploymentRate: 0.0,
+    housingFundMinBase: 0.0,
+    housingFundMaxBase: 0.0,
+    taxThreshold: 11000.0,
+  ),
+  RegionProfile(
+    id: 'global',
+    code: 'INTL',
+    groupZh: '全国/国际',
+    groupEn: 'National & Global',
+    nameZh: '国际/通用',
+    nameTw: '國際/通用',
+    nameEn: 'Global / Custom',
+    defaultCity: 'Tokyo',
+    minWage: 2500.0,
+    pensionMinBase: 4500.0,
+    pensionMaxBase: 30000.0,
+    medicalMinBase: 4500.0,
+    medicalMaxBase: 30000.0,
+    unemploymentMinBase: 2500.0,
+    unemploymentMaxBase: 30000.0,
+    housingFundMinBase: 2500.0,
+    housingFundMaxBase: 30000.0,
+  ),
+];
+
+RegionProfile regionProfileById(String? id) {
+  if (id != null && id.isNotEmpty) {
+    for (final p in regionProfiles) {
+      if (p.id == id) return p;
+    }
+  }
+  return regionProfiles.first;
+}
+
 /// 社保与公积金缴费基数模式
 enum ContributionBaseMode {
   dongguanMin, // 按东莞现行最低下限（厂区/普通企业常见口径）
@@ -93,6 +440,7 @@ extension DongguanMedicalPlanLabel on DongguanMedicalPlan {
 
 /// 东莞社保、公积金、个税与固定补扣设置
 class DeductionSettings {
+  final String regionId; // 地区标准 ID（dongguan / shenzhen / xiamen / quanzhou / changsha / changde / global ...）
   final bool enabled; // 总开关：是否启用税后估算
   final bool enableSocialInsurance; // 是否扣除东莞社保（养老+医疗+失业）
   final bool enableHousingFund; // 是否扣除住房公积金
@@ -109,6 +457,7 @@ class DeductionSettings {
   final double otherDeduction; // 其他固定扣款（宿舍水电/食堂等）
 
   const DeductionSettings({
+    this.regionId = 'dongguan',
     this.enabled = true,
     this.enableSocialInsurance = true,
     this.enableHousingFund = true,
@@ -126,6 +475,7 @@ class DeductionSettings {
   });
 
   DeductionSettings copyWith({
+    String? regionId,
     bool? enabled,
     bool? enableSocialInsurance,
     bool? enableHousingFund,
@@ -142,6 +492,7 @@ class DeductionSettings {
     double? otherDeduction,
   }) {
     return DeductionSettings(
+      regionId: regionId ?? this.regionId,
       enabled: enabled ?? this.enabled,
       enableSocialInsurance: enableSocialInsurance ?? this.enableSocialInsurance,
       enableHousingFund: enableHousingFund ?? this.enableHousingFund,
@@ -161,6 +512,7 @@ class DeductionSettings {
   }
 
   Map<String, dynamic> toJson() => {
+        'regionId': regionId,
         'enabled': enabled,
         'enableSocialInsurance': enableSocialInsurance,
         'enableHousingFund': enableHousingFund,
@@ -204,6 +556,7 @@ class DeductionSettings {
     );
 
     return DeductionSettings(
+      regionId: (json['regionId'] as String?) ?? 'dongguan',
       enabled: b(json['enabled'], true),
       enableSocialInsurance: b(json['enableSocialInsurance'], true),
       enableHousingFund: b(json['enableHousingFund'], true),
@@ -378,7 +731,7 @@ class DeductionCalculator {
         housingFundRate: settings.housingFundRate,
         housingFund: 0,
         housingFundEmployer: 0,
-        taxThreshold: DongguanStandards.taxThreshold,
+        taxThreshold: regionProfileById(settings.regionId).taxThreshold,
         specialAdditionalDeduction: settings.specialAdditionalDeduction,
         taxableIncome: 0,
         taxRate: 0,
@@ -390,12 +743,16 @@ class DeductionCalculator {
       );
     }
 
-    // 1. 东莞社保（养老 + 医疗 + 失业）
+    final reg = regionProfileById(settings.regionId);
+
+    // 1. 社保（养老 + 医疗 + 失业，按所选城市/地区标准动态核算）
     double pensionBase = 0;
     double pension = 0;
     double medicalBase = 0;
     double medical = 0;
-    final medicalRate = settings.medicalPlan.personalRate;
+    final medicalRate = settings.medicalPlan == DongguanMedicalPlan.singlePool
+        ? reg.medicalSingleRate
+        : reg.medicalCombinedRate;
     double unemploymentBase = 0;
     double unemployment = 0;
 
@@ -403,32 +760,32 @@ class DeductionCalculator {
       pensionBase = _resolveBase(
         mode: settings.baseMode,
         grossTotal: grossTotal,
-        minBase: DongguanStandards.pensionMinBase,
-        maxBase: DongguanStandards.pensionMaxBase,
+        minBase: reg.pensionMinBase,
+        maxBase: reg.pensionMaxBase,
         customBase: settings.customPensionBase,
       );
       medicalBase = _resolveBase(
         mode: settings.baseMode,
         grossTotal: grossTotal,
-        minBase: DongguanStandards.medicalMinBase,
-        maxBase: DongguanStandards.medicalMaxBase,
+        minBase: reg.medicalMinBase,
+        maxBase: reg.medicalMaxBase,
         customBase: settings.customMedicalBase,
       );
       unemploymentBase = _resolveBase(
         mode: settings.baseMode,
         grossTotal: grossTotal,
-        minBase: DongguanStandards.unemploymentMinBase,
-        maxBase: DongguanStandards.unemploymentMaxBase,
+        minBase: reg.unemploymentMinBase,
+        maxBase: reg.unemploymentMaxBase,
         customBase: settings.customUnemploymentBase,
       );
 
-      pension = round2(pensionBase * DongguanStandards.pensionPersonalRate);
+      pension = round2(pensionBase * reg.pensionRate);
       medical = round2(medicalBase * medicalRate);
-      unemployment = round2(unemploymentBase * DongguanStandards.unemploymentPersonalRate);
+      unemployment = round2(unemploymentBase * reg.unemploymentRate);
     }
     final socialTotal = round2(pension + medical + unemployment);
 
-    // 2. 东莞住房公积金
+    // 2. 住房公积金
     double hfBase = 0;
     double hfPersonal = 0;
     double hfEmployer = 0;
@@ -436,12 +793,12 @@ class DeductionCalculator {
         .clamp(DongguanStandards.housingFundMinRate, DongguanStandards.housingFundMaxRate)
         .toDouble();
 
-    if (settings.enableHousingFund) {
+    if (settings.enableHousingFund && reg.housingFundMaxBase > 0) {
       hfBase = _resolveBase(
         mode: settings.baseMode,
         grossTotal: grossTotal,
-        minBase: DongguanStandards.housingFundMinBase,
-        maxBase: DongguanStandards.housingFundMaxBase,
+        minBase: reg.housingFundMinBase,
+        maxBase: reg.housingFundMaxBase,
         customBase: settings.customHousingFundBase,
       );
       hfPersonal = round2(hfBase * hfRate);
@@ -454,7 +811,7 @@ class DeductionCalculator {
     final rawTaxable = grossTotal -
         socialTotal -
         hfPersonal -
-        DongguanStandards.taxThreshold -
+        reg.taxThreshold -
         specialDed;
     final taxableIncome = rawTaxable > 0 ? round2(rawTaxable) : 0.0;
 
@@ -488,7 +845,7 @@ class DeductionCalculator {
       housingFundRate: hfRate,
       housingFund: hfPersonal,
       housingFundEmployer: hfEmployer,
-      taxThreshold: DongguanStandards.taxThreshold,
+      taxThreshold: regionProfileById(settings.regionId).taxThreshold,
       specialAdditionalDeduction: specialDed,
       taxableIncome: taxableIncome,
       taxRate: taxRate,

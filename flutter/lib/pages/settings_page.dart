@@ -171,10 +171,12 @@ class _SettingsPageState extends State<SettingsPage> {
     DeductionSettings d,
   ) {
     const hfRates = [0.05, 0.07, 0.08, 0.10, 0.12];
-    final regionOptions = [
-      ('dongguan', tr.t('Dongguan', '东莞标准', '東莞標準')),
-      ('general', tr.t('General', '通用标准', '通用標準')),
-      ('custom', tr.t('Custom', '自定义基数', '自訂基數')),
+    final reg = c.activeRegion;
+    final regName = tr.t(reg.nameEn, reg.nameZh, reg.nameTw);
+    final modeOptions = [
+      (ContributionBaseMode.dongguanMin, tr.t('$regName Floor', '$regName下限', '$regName下限')),
+      (ContributionBaseMode.actualSalary, tr.t('Actual Pay', '按应发裁剪', '按應發裁剪')),
+      (ContributionBaseMode.custom, tr.t('Custom', '自定义基数', '自訂基數')),
     ];
     final specialPresets = [
       (1500.0, tr.t('Rent +1500', '租房 +1500', '租房 +1500')),
@@ -188,7 +190,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ? tr.t('Tax On', '个税开', '個稅開')
         : tr.t('Tax Off', '个税关', '個稅關');
     final summaryLine = d.enabled
-        ? '${tr.baseModeLabel(d.baseMode)} · $hfShort ${(d.housingFundRate * 100).round()}% · $taxState'
+        ? '${reg.code} $regName · $hfShort ${(d.housingFundRate * 100).round()}% · $taxState'
         : tr.t('Disabled (Gross pay only)', '已关闭（仅计算税前应发）', '已關閉（僅計算稅前應發）');
 
     return EfBox(
@@ -202,7 +204,7 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: EfSectionHeader(title: tr.dgDeductTitle),
+                  child: EfSectionHeader(title: tr.t('$regName Social & Tax', '$regName五险一金与个税', '$regName五險一金與個稅')),
                 ),
                 EfSwitch(
                   value: d.enabled,
@@ -229,17 +231,32 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           if (_deductionExpanded && d.enabled) ...[
             const SizedBox(height: 12),
-            _fieldLabel(pal, tr.t('Region Preset', '城市/地区预设', '城市/地區預設')),
+            _fieldLabel(
+              pal,
+              tr.t(
+                'City / Region Standard (syncs weather & coordinates)',
+                '城市 / 地区标准（同步更新经纬度与天气）',
+                '城市 / 地區標準（同步更新經緯度與天氣）',
+              ),
+            ),
             const SizedBox(height: 6),
-            EfOptionGrid<String>(
+            _buildRegionSelector(pal, tr, c),
+            const SizedBox(height: 10),
+            _fieldLabel(pal, tr.t('Contribution Base Mode', '社保/公积金基数模式', '社保/公積金基數模式')),
+            const SizedBox(height: 6),
+            EfOptionGrid<ContributionBaseMode>(
               columns: 3,
-              selected: c.regionPreset,
-              options: regionOptions,
-              onSelected: c.setRegionPreset,
+              selected: d.baseMode,
+              options: modeOptions,
+              onSelected: (m) => c.updateDeduction(d.copyWith(baseMode: m)),
             ),
             const SizedBox(height: 6),
             Text(
-              tr.baseModeDesc(d.baseMode),
+              tr.t(
+                '${reg.nameEn}: Min Wage ¥${reg.minWage.round()} · Pension ¥${reg.pensionMinBase.round()}–${reg.pensionMaxBase.round()} · Med ¥${reg.medicalMinBase.round()}',
+                '${reg.nameZh}标准：最低工资 ¥${reg.minWage.round()} · 养老 ¥${reg.pensionMinBase.round()}–${reg.pensionMaxBase.round()} · 医保下限 ¥${reg.medicalMinBase.round()}',
+                '${reg.nameTw}標準：最低工資 ¥${reg.minWage.round()} · 養老 ¥${reg.pensionMinBase.round()}–${reg.pensionMaxBase.round()} · 醫保下限 ¥${reg.medicalMinBase.round()}',
+              ),
               style: TextStyle(fontSize: 11, color: pal.ink2),
             ),
             const SizedBox(height: 12),
@@ -304,7 +321,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 1,
                 title: tr.t('Pension Base', '养老缴费基数', '養老繳費基數'),
                 valueText: '¥${d.customPensionBase.round()}',
-                subtitle: tr.t('Ref 5,521 – 27,603', '参考范围 5,521 – 27,603', '參考範圍 5,521 – 27,603'),
+                subtitle: tr.t('Ref ${reg.pensionMinBase.round()} – ${reg.pensionMaxBase.round()}', '参考范围 ${reg.pensionMinBase.round()} – ${reg.pensionMaxBase.round()}', '參考範圍 ${reg.pensionMinBase.round()} – ${reg.pensionMaxBase.round()}'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -319,7 +336,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 2,
                 title: tr.t('Medical Base', '医疗缴费基数', '醫療繳費基數'),
                 valueText: '¥${d.customMedicalBase.round()}',
-                subtitle: tr.t('Ref 4,775 – 27,549', '参考范围 4,775 – 27,549', '參考範圍 4,775 – 27,549'),
+                subtitle: tr.t('Ref ${reg.medicalMinBase.round()} – ${reg.medicalMaxBase.round()}', '参考范围 ${reg.medicalMinBase.round()} – ${reg.medicalMaxBase.round()}', '參考範圍 ${reg.medicalMinBase.round()} – ${reg.medicalMaxBase.round()}'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -334,7 +351,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 3,
                 title: tr.t('Unemployment Base', '失业缴费基数', '失業繳費基數'),
                 valueText: '¥${d.customUnemploymentBase.round()}',
-                subtitle: tr.t('Ref 2,300 – 27,702', '参考范围 2,300 – 27,702', '參考範圍 2,300 – 27,702'),
+                subtitle: tr.t('Ref ${reg.unemploymentMinBase.round()} – ${reg.unemploymentMaxBase.round()}', '参考范围 ${reg.unemploymentMinBase.round()} – ${reg.unemploymentMaxBase.round()}', '參考範圍 ${reg.unemploymentMinBase.round()} – ${reg.unemploymentMaxBase.round()}'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -349,7 +366,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 index: 4,
                 title: tr.t('Housing Fund Base', '公积金缴存基数', '公積金繳存基數'),
                 valueText: '¥${d.customHousingFundBase.round()}',
-                subtitle: tr.t('Ref 2,300 – 27,700', '参考范围 2,300 – 27,700', '參考範圍 2,300 – 27,700'),
+                subtitle: tr.t('Ref ${reg.housingFundMinBase.round()} – ${reg.housingFundMaxBase.round()}', '参考范围 ${reg.housingFundMinBase.round()} – ${reg.housingFundMaxBase.round()}', '參考範圍 ${reg.housingFundMinBase.round()} – ${reg.housingFundMaxBase.round()}'),
                 onTap: () => _editNumberDialog(
                   context,
                   pal,
@@ -463,6 +480,39 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Widget _buildRegionSelector(EndShiftColors pal, S tr, AppController c) {
+    final groups = <String, List<RegionProfile>>{};
+    for (final p in regionProfiles) {
+      final g = tr.en ? p.groupEn : p.groupZh;
+      groups.putIfAbsent(g, () => []).add(p);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final entry in groups.entries) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text(
+              entry.key,
+              style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.4),
+            ),
+          ),
+          EfOptionGrid<String>(
+            columns: 3,
+            itemHeight: 34,
+            selected: c.activeRegion.id,
+            options: [
+              for (final p in entry.value)
+                (p.id, tr.t(p.nameEn, p.nameZh, p.nameTw)),
+            ],
+            onSelected: (id) => c.setRegionPreset(id),
+          ),
+          const SizedBox(height: 4),
+        ],
+      ],
+    );
+  }
+
   Widget _buildSalaryCard(
     BuildContext context,
     EndShiftColors pal,
@@ -502,9 +552,9 @@ class _SettingsPageState extends State<SettingsPage> {
             title: tr.t('OT Calculation Base', '加班计算基数', '加班計算基數'),
             valueText: Pay.money(s.otBase),
             subtitle: tr.t(
-              'Default minimum wage 2,300 CNY/mo',
-              '默认最低工资标准 2,300 元/月',
-              '預設最低工資標準 2,300 元/月',
+              '${c.activeRegion.nameEn} minimum wage ¥${c.activeRegion.minWage.round()}/mo',
+              '${c.activeRegion.nameZh}最低工资标准 ¥${c.activeRegion.minWage.round()}/月',
+              '${c.activeRegion.nameTw}最低工資標準 ¥${c.activeRegion.minWage.round()}/月',
             ),
             onTap: () => _editNumberDialog(
               context,
@@ -956,11 +1006,11 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 14),
           Text(
             tr.t(
-              'EndShift v3.4.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
+              'EndShift v3.5.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
                   'Color-coded 7-day weather & astronomy, expandable calendar with daily tasks & SMS extraction, hardened WebDAV sync & JSON/CSV file import.',
-              'EndShift v3.4.0 · 终末地瑞士平面工业工时与气象终端\n'
+              'EndShift v3.5.0 · 终末地瑞士平面工业工时与气象终端\n'
                   '支持气象语义色阶、可展开大日历与短信待办日志、静谧休息色、加固版 WebDAV 同步与本地 JSON/CSV 文件直接导入。',
-              'EndShift v3.4.0 · 終末地瑞士平面工業工時與氣象終端\n'
+              'EndShift v3.5.0 · 終末地瑞士平面工業工時與氣象終端\n'
                   '支援氣象語意色階、可展開大日曆與簡訊待辦日誌、靜謐休息色、加固版 WebDAV 同步與本地 JSON/CSV 檔案直接匯入。',
             ),
             style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.5),

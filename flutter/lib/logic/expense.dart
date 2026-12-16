@@ -7,8 +7,6 @@
 /// 4. 无关联单号「反复买退」30 天 1-to-1 栈配对消除（仅保留真正买下的那一笔）
 library;
 
-import 'dart:convert';
-
 enum ExpenseStatus { ok, merged, refunded, repurchase }
 
 class ExpenseRecord {
@@ -262,13 +260,15 @@ class ExpenseEngine {
         continue;
       }
 
-      // 步 2c：无单号时的兜底指纹去重（精确到分钟 + 整数分 + 交易对方/标题）
-      final nearDup = list.any((e) =>
-          e.status != ExpenseStatus.refunded &&
-          e.date == row.date &&
-          e.time == row.time &&
-          e.amountCents == rowCents &&
-          _sameCounterpartyOrTitle(e, row));
+      // 步 2c：仅在无交易单号且无商户单号时才启用兜底指纹去重（避免误删同分钟两笔独立消费）
+      final nearDup = normTrade.isEmpty &&
+          normOrder.isEmpty &&
+          list.any((e) =>
+              e.status != ExpenseStatus.refunded &&
+              e.date == row.date &&
+              e.time == row.time &&
+              e.amountCents == rowCents &&
+              _sameCounterpartyOrTitle(e, row));
       if (nearDup) {
         dupSkipped++;
         continue;
@@ -313,27 +313,25 @@ class ExpenseEngine {
     );
   }
 
-  /// 通用 CSV 解析器：自动识别微信、支付宝、云闪付、抖音、淘宝导出账单格式
+  /// 通用 CSV/XLSX 导出文本解析器：精准兼容微信支付、支付宝、云闪付、抖音、淘宝真实导出格式
   static List<RawBillRow> parseCsv(String csvText, {String? fallbackSource}) {
     final cleanText = csvText.replaceAll('\uFEFF', '');
-    final lines = const LineSplitter()
-        .convert(cleanText)
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-    if (lines.isEmpty) return const [];
+    final rawRows = _parseCsvRows(cleanText);
+    if (rawRows.isEmpty) return const [];
 
     final detectedSource = fallbackSource ?? _detectPlatform(cleanText);
     int headerIdx = -1;
     List<String> headers = const [];
 
-    // 微信前约 16 行、支付宝前 4~24 行为说明摘要与 ---- 分隔线，向下扫描最多 60 行定位真表头
-    for (int i = 0; i < lines.length && i < 60; i++) {
-      final line = lines[i];
-      if (line.startsWith('---') || line.startsWith('===')) continue;
-      final cols = _splitCsvLine(line);
+    // 微信前约 16 行、支付宝前 4~25 行为说明摘要与 ---- 分隔线，向下扫描最多 100 行定位真表头
+    for (int i = 0; i < rawRows.length && i < 100; i++) {
+      final cols = rawRows[i];
+      if (cols.length < 3) continue;
+      final firstCell = cols.first;
+      if (firstCell.startsWith('---') || firstCell.startsWith('===')) continue;
       final joined = cols.join(',');
       final hasTime = joined.contains('交易时间') ||
+          joined.contains('交易创建时间') ||
           joined.contains('付款时间') ||
           joined.contains('创建时间') ||
           joined.contains('时间') ||
@@ -341,7 +339,7 @@ class ExpenseEngine {
       final hasAmt = joined.contains('金额') ||
           joined.contains('实付') ||
           joined.contains('Amount');
-      if (hasTime && hasAmt && cols.length >= 3) {
+      if (hasTime && hasAmt) {
         headerIdx = i;
         headers = cols;
         break;
@@ -350,21 +348,30 @@ class ExpenseEngine {
 
     if (headerIdx < 0) return const [];
 
-    final colTime = _findCol(headers, ['交易时间', '付款时间', '创建时间', '时间', 'Date']);
+    final colTime = _findCol(headers, ['交易时间', '付款时间', '交易创建时间', '创建时间', '时间', 'Date']);
+    final colTradeType = _findCol(headers, ['交易类型', '交易分类', '分类', 'Category']);
     final colGoods = _findCol(headers, ['商品说明', '商品名称', '商品', 'Title']);
     final colCounterparty = _findCol(headers, ['交易对方', '商户名称', '商户', 'Merchant']);
-    final colDir = _findCol(headers, ['收/支', '收支', '类型', 'Type']);
+    final colDir = _findCol(headers, ['收/支', '收支', '资金流向', 'Type']);
     final colAmt = _findCol(headers, ['金额(元)', '金额（元）', '金额', '实付金额', 'Amount']);
-    final colStatus = _findCol(headers, ['当前状态', '交易状态', '状态', 'Status']);
+    final colStatus = _findCol(headers, ['当前状态', '交易状态', '资金状态', '状态', 'Status']);
     final colMerchantOrder = _findCol(headers, ['商户单号', '商家订单号', '商户订单号', '订单号', 'Order']);
-    final colTradeNo = _findCol(headers, ['交易单号', '交易订单号', '流水号']);
+    final colTradeNo = _findCol(headers, ['交易单号', '交易订单号', '交易号', '流水号']);
 
     final out = <RawBillRow>[];
-    for (int i = headerIdx + 1; i < lines.length; i++) {
-      final line = lines[i];
-      if (line.startsWith('---') || line.startsWith('===')) continue;
-      final cols = _splitCsvLine(line);
+    for (int i = headerIdx + 1; i < rawRows.length; i++) {
+      final cols = List<String>.from(rawRows[i]);
       if (cols.length < 3) continue;
+      if (cols.first.startsWith('---') || cols.first.startsWith('===')) continue;
+
+      // 容错修复：部分非标 CSV 导出未给千分位金额加引号（如 ¥1,299.00 被拆成两列），自动合并还原
+      if (colAmt >= 0 &&
+          colAmt + 1 < cols.length &&
+          RegExp(r'^[¥￥\-\+]?\d{1,3}$').hasMatch(cols[colAmt].trim()) &&
+          RegExp(r'^\d{3}(\.\d{1,2})?$').hasMatch(cols[colAmt + 1].trim())) {
+        cols[colAmt] = '${cols[colAmt].trim()}${cols[colAmt + 1].trim()}';
+        cols.removeAt(colAmt + 1);
+      }
 
       final rawTime = _cell(cols, colTime);
       final parsedDt = _parseDateAndTime(rawTime);
@@ -374,28 +381,32 @@ class ExpenseEngine {
           .replaceAll('¥', '')
           .replaceAll('￥', '')
           .replaceAll(',', '')
-          .replaceAll(' ', '');
+          .replaceAll(' ', '')
+          .replaceAll('\u3000', '');
       final amt = double.tryParse(rawAmt.replaceAll(RegExp(r'[^0-9.\-]'), ''))?.abs() ?? 0.0;
       if ((amt * 100).round() <= 0) continue;
 
       final dir = _cell(cols, colDir);
+      final tradeType = _cell(cols, colTradeType);
       final status = _cell(cols, colStatus);
       final goods = _cell(cols, colGoods);
       final counterparty = _cell(cols, colCounterparty);
       final merchantOrder = _normOrderId(_cell(cols, colMerchantOrder));
       final tradeNo = _normOrderId(_cell(cols, colTradeNo));
 
-      final combinedLabel = '$goods $counterparty'.trim();
+      final combinedLabel = '$goods $counterparty $tradeType'.trim();
 
-      // 跳过「不计收支 / 中性交易」与内部资金流转（零钱通、余额宝、信用卡/花呗还款等）
-      if (dir.contains('不计收支') ||
-          dir.contains('中性') ||
-          dir == '/' ||
-          _isInternalTransfer(combinedLabel)) {
-        continue;
-      }
+      // 优先识别退款行（支付宝真实导出的退款行常见「收/支=不计收支」且「交易状态=退款成功」）
+      final isRefund = status.contains('退款成功') ||
+          status.contains('已退款') ||
+          status.contains('退款') ||
+          status.contains('退回') ||
+          dir.contains('退款') ||
+          tradeType.contains('退款') ||
+          goods.contains('退款') ||
+          status.toLowerCase().contains('refund');
 
-      // 跳过明确的交易关闭 / 失败 / 对方已退还
+      // 原消费单若已被平台直接标记为「交易关闭 / 失败 / 对方已退还」，直接跳过
       if (status.contains('交易关闭') ||
           status.contains('已关闭') ||
           status.contains('失败') ||
@@ -403,28 +414,43 @@ class ExpenseEngine {
         continue;
       }
 
-      // 原消费单若已被标记为「已全额退款」，直接跳过（退款入账行保留用于冲销未标记的原消费单）
+      // 微信/支付宝原消费单若状态已是「已全额退款」且为支出行，跳过原支出行；
+      // 若是退款入账行（收入/不计收支）则保留用于冲销未标记原单
       if (status.contains('已全额退款') &&
           (dir == '支出' || dir.toLowerCase() == 'expense')) {
         continue;
       }
 
-      final isRefund = status.contains('退款') ||
-          dir.contains('退款') ||
-          goods.contains('退款') ||
-          status.toLowerCase().contains('refund');
+      // 部分退款原消费行（支出 + 已部分退款 / 部分退款）必须保留，后续由对应退款行扣减净额
+      final isActualSpendWithPartialRefund =
+          (dir == '支出' || dir.toLowerCase() == 'expense') &&
+              (status.contains('部分退款') || status.contains('已部分退款'));
+      final effectiveRefund = isRefund && !isActualSpendWithPartialRefund;
 
-      // 跳过纯收入（工资、转账收款等非退款收入）
-      if (!isRefund && (dir == '收入' || dir.toLowerCase() == 'income')) {
-        continue;
+      // 跳过「不计收支 / 中性交易」与内部资金流转（仅当不是退款行时跳过）
+      if (!effectiveRefund) {
+        final isNonCashFlow = dir.contains('不计收支') ||
+            dir.contains('其他') ||
+            dir.contains('中性') ||
+            dir == '/' ||
+            dir == '-';
+        if (isNonCashFlow || _isInternalTransfer(combinedLabel)) {
+          continue;
+        }
+        // 跳过纯收入（工资、红包收款、转账收款等非退款收入）
+        if (dir == '收入' || dir.toLowerCase() == 'income') {
+          continue;
+        }
       }
 
-      // 组合友好标题
+      // 组合友好标题（微信扫码/转账常见商品为 "/"，回退到交易对方或交易类型）
       String displayTitle;
       if (goods.isNotEmpty && goods != '/' && goods != '-') {
         displayTitle = goods;
       } else if (counterparty.isNotEmpty && counterparty != '/' && counterparty != '-') {
         displayTitle = counterparty;
+      } else if (tradeType.isNotEmpty && tradeType != '/' && tradeType != '-') {
+        displayTitle = tradeType;
       } else {
         displayTitle = detectedSource;
       }
@@ -438,9 +464,9 @@ class ExpenseEngine {
         time: parsedDt.$2,
         source: detectedSource,
         title: displayTitle,
-        counterparty: counterparty != '/' ? counterparty : '',
+        counterparty: (counterparty != '/' && counterparty != '-') ? counterparty : '',
         amount: amt,
-        isRefund: isRefund,
+        isRefund: effectiveRefund,
       ));
     }
     return out;
@@ -535,7 +561,7 @@ class ExpenseEngine {
 
   static String _cell(List<String> cols, int idx) {
     if (idx < 0 || idx >= cols.length) return '';
-    return cols[idx].replaceAll('\t', '').trim();
+    return cols[idx].replaceAll('\t', '').replaceAll('\u3000', '').trim();
   }
 
   static String _normOrderId(String raw) {
@@ -650,44 +676,108 @@ class ExpenseEngine {
     return 'Bill CSV';
   }
 
+  /// 按关键词优先级匹配列索引（先精确匹配，再包含匹配；避免微信「交易类型」抢占「收/支」或支付宝「交易订单号」抢占「商家订单号」）
   static int _findCol(List<String> headers, List<String> keys) {
-    for (int i = 0; i < headers.length; i++) {
-      final h = headers[i].replaceAll('\t', '').trim();
-      for (final k in keys) {
-        if (h.contains(k)) return i;
+    final normHeaders = headers
+        .map((h) => h.replaceAll('\t', '').replaceAll('\u3000', '').trim())
+        .toList();
+    for (final k in keys) {
+      for (int i = 0; i < normHeaders.length; i++) {
+        if (normHeaders[i] == k) return i;
+      }
+    }
+    for (final k in keys) {
+      for (int i = 0; i < normHeaders.length; i++) {
+        if (normHeaders[i].contains(k)) return i;
       }
     }
     return -1;
   }
 
-  static List<String> _splitCsvLine(String line) {
-    final result = <String>[];
-    final buf = StringBuffer();
+  /// RFC-4180 多行安全 CSV 解析器（兼容带引号换行、双引号转义 ""、制表符与全角空格）
+  static List<List<String>> _parseCsvRows(String input) {
+    final rows = <List<String>>[];
+    var row = <String>[];
+    final cell = StringBuffer();
     bool inQuotes = false;
-    for (int i = 0; i < line.length; i++) {
-      final ch = line[i];
-      if (ch == '"') {
-        inQuotes = !inQuotes;
-      } else if (ch == ',' && !inQuotes) {
-        result.add(buf.toString().replaceAll('\t', '').trim());
-        buf.clear();
+
+    void flushCell() {
+      row.add(cell.toString().replaceAll('\t', '').replaceAll('\u3000', '').trim());
+      cell.clear();
+    }
+
+    void flushRow() {
+      flushCell();
+      if (row.any((c) => c.isNotEmpty)) {
+        rows.add(row);
+      }
+      row = <String>[];
+    }
+
+    for (int i = 0; i < input.length; i++) {
+      final ch = input[i];
+      if (inQuotes) {
+        if (ch == '"') {
+          if (i + 1 < input.length && input[i + 1] == '"') {
+            cell.write('"');
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else if (ch == '\r') {
+          // ignore CR inside quoted cell
+        } else if (ch == '\n') {
+          cell.write(' ');
+        } else {
+          cell.write(ch);
+        }
       } else {
-        buf.write(ch);
+        if (ch == '"') {
+          inQuotes = true;
+        } else if (ch == ',') {
+          flushCell();
+        } else if (ch == '\r') {
+          if (i + 1 < input.length && input[i + 1] == '\n') i++;
+          flushRow();
+        } else if (ch == '\n') {
+          flushRow();
+        } else {
+          cell.write(ch);
+        }
       }
     }
-    result.add(buf.toString().replaceAll('\t', '').trim());
-    return result;
+    if (cell.isNotEmpty || row.isNotEmpty) {
+      flushRow();
+    }
+    return rows;
   }
 
   static (String, String)? _parseDateAndTime(String raw) {
-    final m = RegExp(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?')
-        .firstMatch(raw);
-    if (m == null) return null;
-    final y = m.group(1)!;
-    final mo = m.group(2)!.padLeft(2, '0');
-    final d = m.group(3)!.padLeft(2, '0');
-    final hh = (m.group(4) ?? '12').padLeft(2, '0');
-    final mm = m.group(5) ?? '00';
-    return ('$y-$mo-$d', '$hh:$mm');
+    final cleaned = raw.trim();
+    final m = RegExp(r'(\d{4})[-/\.](\d{1,2})[-/\.](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2}))?')
+        .firstMatch(cleaned);
+    if (m != null) {
+      final y = m.group(1)!;
+      final mo = m.group(2)!.padLeft(2, '0');
+      final d = m.group(3)!.padLeft(2, '0');
+      final hh = (m.group(4) ?? '12').padLeft(2, '0');
+      final mm = m.group(5) ?? '00';
+      return ('$y-$mo-$d', '$hh:$mm');
+    }
+    // 兼容微信 .xlsx 中可能以 Excel 序列号存储的日期时间（如 46372.5104）
+    final serial = double.tryParse(cleaned);
+    if (serial != null && serial > 30000 && serial < 70000) {
+      final days = serial.floor();
+      final frac = serial - days;
+      final base = DateTime.utc(1899, 12, 30).add(Duration(days: days));
+      final totalMin = (frac * 24 * 60).round();
+      final hh = (totalMin ~/ 60).clamp(0, 23).toString().padLeft(2, '0');
+      final mm = (totalMin % 60).clamp(0, 59).toString().padLeft(2, '0');
+      final y = base.year.toString().padLeft(4, '0');
+      final mo = base.month.toString().padLeft(2, '0');
+      final d = base.day.toString().padLeft(2, '0');
+      return ('$y-$mo-$d', '$hh:$mm');
+    }
+    return null;
   }
 }

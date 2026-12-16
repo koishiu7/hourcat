@@ -508,9 +508,17 @@ const List<CityInfo> cities = [
   CityInfo('南京', 32.0603, 118.7969, region: '江苏'),
   CityInfo('苏州', 31.2989, 120.5853, region: '江苏'),
   CityInfo('西安', 34.3416, 108.9398, region: '陕西'),
-  CityInfo('长沙', 28.2282, 112.9388, region: '湖南'),
   CityInfo('厦门', 24.4798, 118.0894, region: '福建'),
+  CityInfo('泉州', 24.8741, 118.6757, region: '福建'),
+  CityInfo('福州', 26.0745, 119.2965, region: '福建'),
+  CityInfo('长沙', 28.2282, 112.9388, region: '湖南'),
+  CityInfo('常德', 29.0316, 111.6985, region: '湖南'),
   CityInfo('青岛', 36.0671, 120.3826, region: '山东'),
+  CityInfo('Tokyo', 35.6762, 139.6503, region: 'Japan'),
+  CityInfo('Singapore', 1.3521, 103.8198, region: 'Singapore'),
+  CityInfo('London', 51.5072, -0.1276, region: 'UK'),
+  CityInfo('New York', 40.7128, -74.0060, region: 'USA'),
+  CityInfo('Sydney', -33.8688, 151.2093, region: 'Australia'),
 ];
 
 CityInfo cityCoords(String name) {

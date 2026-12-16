@@ -53,7 +53,7 @@ class AppController extends ChangeNotifier {
   String themeVariant = 'standard'; // standard / nightshift / redline
   String mascotMode = 'endfield'; // endfield / minimal
   String langMode = 'en'; // en (default) / zh / zh_TW
-  String regionPreset = 'dongguan'; // dongguan / general / custom
+  String regionPreset = 'dongguan'; // active RegionProfile id (dongguan / shenzhen / xiamen / quanzhou / changsha / changde / ...)
 
   WebDavConfig webDavConfig = const WebDavConfig();
   bool webDavSyncing = false;
@@ -66,6 +66,7 @@ class AppController extends ChangeNotifier {
   List<ExpenseRecord> get expenses => _state.expenses;
   List<TaskItem> get tasks => _state.tasks;
   String get city => cityInfo.name;
+  RegionProfile get activeRegion => regionProfileById(_state.settings.deduction.regionId);
   bool get showHeroArt => mascotMode != 'minimal';
 
   ThemeMode get themeMode {
@@ -83,7 +84,7 @@ class AppController extends ChangeNotifier {
     mascotMode = await Store.loadMascotMode();
     langMode = _normalizeLangMode(await Store.loadLangMode());
     webDavConfig = await Store.loadWebDavConfig();
-    regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+    regionPreset = _state.settings.deduction.regionId;
 
     final r1 = randomQuote();
     topQuote = r1;
@@ -118,16 +119,6 @@ class AppController extends ChangeNotifier {
     return 'en';
   }
 
-  static String _inferRegionPreset(ContributionBaseMode mode) {
-    switch (mode) {
-      case ContributionBaseMode.dongguanMin:
-        return 'dongguan';
-      case ContributionBaseMode.actualSalary:
-        return 'general';
-      case ContributionBaseMode.custom:
-        return 'custom';
-    }
-  }
 
   void cycleQuote() {
     footQuote = randomQuoteExcluding(footQuote);
@@ -159,22 +150,35 @@ class AppController extends ChangeNotifier {
     return calc.otMinutes > 0;
   }
 
-  void setRegionPreset(String preset) {
-    regionPreset = preset;
+  /// 切换地区标准：同步更新社保/公积金上下限、默认加班基数，并自动联动天气城市、经纬度与首页地区显示
+  Future<void> setRegionPreset(String preset, {bool syncCity = true}) async {
+    final profile = regionProfileById(preset);
+    regionPreset = profile.id;
     final d = _state.settings.deduction;
-    ContributionBaseMode nextMode = d.baseMode;
-    if (preset == 'dongguan') {
-      nextMode = ContributionBaseMode.dongguanMin;
-    } else if (preset == 'general') {
-      nextMode = ContributionBaseMode.actualSalary;
-    } else if (preset == 'custom') {
-      nextMode = ContributionBaseMode.custom;
-    }
+    final nextMode = profile.id == 'global'
+        ? ContributionBaseMode.actualSalary
+        : (d.baseMode == ContributionBaseMode.custom
+            ? ContributionBaseMode.dongguanMin
+            : d.baseMode);
     _state.settings = _state.settings.copyWith(
-      deduction: d.copyWith(baseMode: nextMode),
+      otBase: profile.id == 'global' ? _state.settings.otBase : profile.minWage,
+      deduction: d.copyWith(
+        regionId: profile.id,
+        baseMode: nextMode,
+        medicalPlan: profile.defaultCombinedMedical
+            ? DongguanMedicalPlan.combinedAccount
+            : DongguanMedicalPlan.singlePool,
+        customPensionBase: profile.pensionMinBase,
+        customMedicalBase: profile.medicalMinBase,
+        customUnemploymentBase: profile.unemploymentMinBase,
+        customHousingFundBase: profile.housingFundMinBase,
+      ),
     );
     save();
     notifyListeners();
+    if (syncCity && profile.id != 'global') {
+      await selectCity(cityCoords(profile.defaultCity));
+    }
   }
 
   void setTab(int i) {
@@ -600,7 +604,7 @@ class AppController extends ChangeNotifier {
 
   void updateDeduction(DeductionSettings d) {
     _state.settings = _state.settings.copyWith(deduction: d);
-    regionPreset = _inferRegionPreset(d.baseMode);
+    regionPreset = d.regionId;
     save();
     notifyListeners();
   }
@@ -658,7 +662,7 @@ class AppController extends ChangeNotifier {
     }
     final prevMonth = _state.month;
     _state = parsed;
-    regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+    regionPreset = _state.settings.deduction.regionId;
     _autoJumpToPopulatedMonth();
     final jumped = _state.month != prevMonth ? _state.month : null;
     await save();
@@ -731,7 +735,7 @@ class AppController extends ChangeNotifier {
         );
       } else {
         _state = Store.smartMerge(_state, remote);
-        regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+        regionPreset = _state.settings.deduction.regionId;
         _autoJumpToPopulatedMonth();
         await Store.save(_state);
         webDavConfig = webDavConfig.copyWith(
