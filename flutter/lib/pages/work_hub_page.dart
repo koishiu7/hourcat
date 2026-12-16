@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
-import '../ef/marks.dart';
+import '../ef/tokens.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/i18n.dart';
 import '../widgets/endfield_widgets.dart';
+import '../widgets/ef_hub_shell.dart';
 import '../widgets/calendar_card.dart';
 import 'records_page.dart';
 import 'stats_page.dart';
 
-/// EndShift v4.0 · 工时中枢（Arch Wiki / FRS 模块化下钻：一点进一件事，告别混杂长滑）
+/// EndShift v4.1 · 工时中枢（终末地工业切角终端 · 支持右滑/系统返回手势 + 兄弟模块横切）
 class WorkHubPage extends StatelessWidget {
   final AppController controller;
   const WorkHubPage({super.key, required this.controller});
@@ -20,86 +21,42 @@ class WorkHubPage extends StatelessWidget {
     final pal = EndShiftColors.of(context);
     final tr = S.of(context);
     final c = controller;
-    final mod = c.workModule;
 
-    return Scaffold(
-      backgroundColor: pal.paper,
-      body: EfStageBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              const EfTriStrip(height: 3),
-              if (mod == 0)
-                Expanded(child: _buildIndexHub(context, pal, tr, c))
-              else ...[
-                _buildBreadcrumbBar(pal, tr, c, mod),
-                Expanded(child: _buildModuleBody(context, pal, tr, c, mod)),
-              ],
-            ],
-          ),
-        ),
+    final modules = [
+      EfHubModuleSpec(
+        id: 1,
+        code: '01',
+        shortLabel: tr.t('Logs', '工时', '工時'),
+        fullTitle: tr.t('Shift Logs', '工时明细', '工時明細'),
       ),
-    );
-  }
+      EfHubModuleSpec(
+        id: 2,
+        code: '02',
+        shortLabel: tr.t('Calendar', '月历', '月曆'),
+        fullTitle: tr.t('Calendar & Roster', '月历与排班', '月曆與排班'),
+      ),
+      EfHubModuleSpec(
+        id: 3,
+        code: '03',
+        shortLabel: tr.t('Tasks', '待办', '待辦'),
+        fullTitle: tr.t('Tasks & SMS Log', '每日待办与短信', '每日待辦與簡訊'),
+      ),
+      EfHubModuleSpec(
+        id: 4,
+        code: '04',
+        shortLabel: tr.t('Payroll', '薪资', '薪資'),
+        fullTitle: tr.t('Payroll & Tax', '薪资与五险一金', '薪資與五險一金'),
+      ),
+    ];
 
-  Widget _buildBreadcrumbBar(
-    EndShiftColors pal,
-    S tr,
-    AppController c,
-    int mod,
-  ) {
-    final titles = {
-      1: tr.t('[01] SHIFT LOGS', '[01] 工时明细', '[01] 工時明細'),
-      2: tr.t('[02] CALENDAR & ROSTER', '[02] 月历与排班', '[02] 月曆與排班'),
-      3: tr.t('[03] TASKS & SMS LOG', '[03] 每日待办与短信', '[03] 每日待辦與簡訊'),
-      4: tr.t('[04] PAYROLL & TAX', '[04] 薪资与五险一金', '[04] 薪資與五險一金'),
-    };
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      decoration: BoxDecoration(
-        color: pal.panel,
-        border: Border(bottom: BorderSide(color: pal.rule)),
-      ),
-      child: Row(
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => c.setWorkModule(0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: pal.subPanel,
-                border: Border.all(color: pal.rule),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.arrow_back_sharp, size: 13, color: pal.ink),
-                  const SizedBox(width: 4),
-                  Text(
-                    tr.t('Work Hub', '返回工时总览', '返回工時總覽'),
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: pal.ink,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              titles[mod] ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: EfMono.tag(11, weight: FontWeight.w800, color: pal.ink),
-            ),
-          ),
-        ],
-      ),
+    return EfHubShell(
+      activeModule: c.workModule,
+      hubTitle: tr.t('Work Terminal', '工时中枢', '工時中樞'),
+      backLabel: tr.t('WORK HUB', '工时总览', '工時總覽'),
+      modules: modules,
+      onSelectModule: c.setWorkModule,
+      hubBody: _buildIndexHub(context, pal, tr, c),
+      moduleBuilder: (mod) => _buildModuleBody(context, pal, tr, c, mod),
     );
   }
 
@@ -179,72 +136,94 @@ class WorkHubPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           EfMonthNavigator(controller: c),
           const SizedBox(height: 10),
-          // 上半部：本月工时与薪资核心摘要卡
-          EfBox(
-            padding: const EdgeInsets.all(14),
-            showTopAccent: true,
+          // 终末地 Console 摘要板：常驻深色顶条 + 高对比度等宽 KPI
+          Container(
+            decoration: BoxDecoration(
+              color: pal.panel,
+              border: Border.all(color: pal.rule),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Text(
-                      tr.t('MONTHLY WORK & PAYROLL', '本月考勤与薪资快照', '本月考勤與薪資快照'),
-                      style: EfMono.tag(10, weight: FontWeight.w800, color: pal.ink2),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      color: pal.subPanel,
-                      child: Text(
-                        tr.t('${monthRecords.length} shifts', '${monthRecords.length} 班次', '${monthRecords.length} 班次'),
-                        style: EfMono.tag(9.5, weight: FontWeight.w700, color: pal.ink),
+                Container(
+                  color: Ef.commandBar,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Row(
+                    children: [
+                      Container(width: 6, height: 6, color: pal.signal),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          tr.t('WORK TELEMETRY · $month', '考勤与薪资遥测 · $month', '考勤與薪資遙測 · $month'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: EfMono.tag(9.5, weight: FontWeight.w800, color: Colors.white),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Text(
+                        tr.t('${monthRecords.length} SHIFTS', '${monthRecords.length} 班次', '${monthRecords.length} 班次'),
+                        style: EfMono.tag(9.5, weight: FontWeight.w800, color: pal.signal),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _hudMetric(
-                        pal,
-                        tr.t('Est. Net Pay', '预计实发', '預計實發'),
-                        Pay.money(summary.netPay),
-                        highlight: true,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _hudMetric(
+                          pal,
+                          tr.t('Est. Net Pay', '预计实发', '預計實發'),
+                          Pay.money(summary.netPay),
+                          highlight: true,
+                        ),
                       ),
-                    ),
-                    Container(width: 1, height: 34, color: pal.rule),
-                    Expanded(
-                      child: _hudMetric(
-                        pal,
-                        tr.t('Total Hours', '总工时', '總工時'),
-                        Pay.durationText(t.minutes),
+                      Container(width: 1, height: 34, color: pal.rule),
+                      Expanded(
+                        child: _hudMetric(
+                          pal,
+                          tr.t('Total Hours', '总工时', '總工時'),
+                          Pay.durationText(t.minutes),
+                        ),
                       ),
-                    ),
-                    Container(width: 1, height: 34, color: pal.rule),
-                    Expanded(
-                      child: _hudMetric(
-                        pal,
-                        tr.t('Overtime', '加班合计', '加班合計'),
-                        Pay.durationText(t.otMinutes),
+                      Container(width: 1, height: 34, color: pal.rule),
+                      Expanded(
+                        child: _hudMetric(
+                          pal,
+                          tr.t('Overtime', '加班合计', '加班合計'),
+                          Pay.durationText(t.otMinutes),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          Text(
-            tr.t('MODULES · SELECT ONE TO OPEN', '专项模块 · 点选进入单一视图', '專項模組 · 點選進入單一檢視'),
-            style: EfMono.tag(10, weight: FontWeight.w700, color: pal.ink2),
+          Row(
+            children: [
+              Text(
+                '+',
+                style: EfMono.tag(11, weight: FontWeight.w900, color: pal.ink),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  tr.t('MODULES · TAP TO DRILL IN · SWIPE RIGHT TO RETURN', '专项模块 · 点选进入 · 右滑返回', '專項模組 · 點選進入 · 右滑返回'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: EfMono.tag(9.5, weight: FontWeight.w700, color: pal.ink2),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
-          // 下半部：2×2 FRS 专项模块网格
           Expanded(
             child: Column(
               children: [
@@ -253,27 +232,26 @@ class WorkHubPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _FrsModuleTile(
+                        child: EfChamferModuleTile(
                           pal: pal,
                           code: '01',
                           icon: Icons.access_time_filled_sharp,
-                          accent: pal.signal,
                           title: tr.t('Shift Logs', '工时明细', '工時明細'),
                           subtitle: tr.t('Daily clock-in/out & OT edits', '逐日上下班打卡与加班核对', '逐日上下班打卡與加班核對'),
-                          badge: tr.t('${monthRecords.length} logs', '${monthRecords.length} 条', '${monthRecords.length} 條'),
+                          metric: tr.t('${monthRecords.length} logs', '${monthRecords.length} 条记录', '${monthRecords.length} 條記錄'),
+                          highlightAction: true,
                           onTap: () => c.setWorkModule(1),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _FrsModuleTile(
+                        child: EfChamferModuleTile(
                           pal: pal,
                           code: '02',
                           icon: Icons.calendar_month_sharp,
-                          accent: const Color(0xFF0EA5E9),
                           title: tr.t('Calendar & Roster', '月历与排班', '月曆與排班'),
                           subtitle: tr.t('Lunar, holidays & rest days', '农历节假、休息日与全屏日历', '農曆節假、休息日與全螢幕日曆'),
-                          badge: tr.t('$restCount rest', '$restCount 天休', '$restCount 天休'),
+                          metric: tr.t('$restCount rest days', '$restCount 天休息', '$restCount 天休息'),
                           onTap: () => c.setWorkModule(2),
                         ),
                       ),
@@ -286,27 +264,26 @@ class WorkHubPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _FrsModuleTile(
+                        child: EfChamferModuleTile(
                           pal: pal,
                           code: '03',
                           icon: Icons.checklist_rtl_sharp,
-                          accent: const Color(0xFF8B5CF6),
                           title: tr.t('Tasks & SMS', '每日待办', '每日待辦'),
                           subtitle: tr.t('Action items & SMS task sync', '取件/行程待办与短信提取', '取件/行程待辦與簡訊擷取'),
-                          badge: tr.t('$pendingTasks open', '$pendingTasks 待办', '$pendingTasks 待辦'),
+                          metric: tr.t('$pendingTasks pending', '$pendingTasks 项待办', '$pendingTasks 項待辦'),
+                          highlightAction: pendingTasks > 0,
                           onTap: () => c.setWorkModule(3),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _FrsModuleTile(
+                        child: EfChamferModuleTile(
                           pal: pal,
                           code: '04',
                           icon: Icons.account_balance_wallet_sharp,
-                          accent: const Color(0xFF10B981),
                           title: tr.t('Payroll & Tax', '薪资与五险一金', '薪資與五險一金'),
                           subtitle: tr.t('5-insurance, tax & hours chart', '个税/社保扣除与工时分布图', '個稅/社保扣除與工時分佈圖'),
-                          badge: Pay.money(summary.netPay),
+                          metric: Pay.money(summary.netPay),
                           onTap: () => c.setWorkModule(4),
                         ),
                       ),
@@ -354,92 +331,6 @@ class WorkHubPage extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FrsModuleTile extends StatelessWidget {
-  final EndShiftColors pal;
-  final String code;
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String subtitle;
-  final String badge;
-  final VoidCallback onTap;
-
-  const _FrsModuleTile({
-    required this.pal,
-    required this.code,
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.subtitle,
-    required this.badge,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return EfBox(
-      padding: const EdgeInsets.all(12),
-      showTopAccent: true,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                color: pal.subPanel,
-                child: Text(
-                  '[$code]',
-                  style: EfMono.tag(9.5, weight: FontWeight.w800, color: pal.ink),
-                ),
-              ),
-              const Spacer(),
-              Icon(icon, size: 17, color: accent),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w900,
-              color: pal.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              color: pal.ink2,
-              height: 1.25,
-            ),
-          ),
-          const Spacer(),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  badge,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: EfMono.num(11.5, weight: FontWeight.w800, color: pal.ink),
-                ),
-              ),
-              Icon(Icons.chevron_right_sharp, size: 16, color: pal.ink2),
-            ],
           ),
         ],
       ),

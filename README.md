@@ -1,7 +1,12 @@
-# EndShift（原名：工时娘 · HourCat）v4.0
+# EndShift（原名：工时娘 · HourCat）v4.1
 
 > **《明日方舟：终末地》瑞士平面工业极简风格**的工时、薪资、气象与日常待办终端（**Standard 日间标准 / Nightshift 夜班模式 / Redline 临界红**三态单亮色 · **English / 简体中文 / 繁體中文**纯净单语切换）：上班自动打卡、下班一键收工，全局 24 小时等宽数字，自动核算加班费、**五险一金与个税税后实发**，并内置**语义色阶 7 日气象天文**、**可展开大日历与短信待办日志**、**加固版 WebDAV 静默同步**与**多平台开支智能去重**。  
 > Flutter 原生编译，流畅 60fps，本地优先存储，兼容 v2.0–v3.5 历史版本存档无缝覆盖升级。
+
+## v4.1 核心升级
+
+- **交互式右滑返回 + Android 系统返回接管（`EfHubShell`）**：进入「工时」或「财务」任意子模块后，向右滑动即可实时跟随返回总览（28% 屏宽/520px·s⁻¹ 触觉阻尼确认），并同步支持系统侧滑返回；顶部常暗 `#161616` 指令栏支持 `[01]–[04]` 一键同级快切。
+- **纯正终末地工业规范与日期进度基准限额条**：统一 45° 切角可交互模块（`No.01–04` 墨黑编号徽章）、常暗控制台遥测抬头与 Monarch 风格日期进度竖标消费限额条（`EfPaceBudgetBar`），全量 75 项自动化测试通过。
 
 ## v4.0 核心升级
 
@@ -82,7 +87,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.7.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
+前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v4.1.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
 
 ## 开发与构建
 
@@ -92,7 +97,7 @@ cd flutter
 # 安装依赖
 flutter pub get
 
-# 运行全部单元测试与 360dp UI 烟雾测试（52 项）
+# 运行全部单元测试与 360dp UI 烟雾测试（75 项）
 flutter test
 
 # 本地运行

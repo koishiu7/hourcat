@@ -128,8 +128,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('工时中枢'), findsOneWidget);
-      expect(find.text('[01]'), findsOneWidget);
-      expect(find.text('[04]'), findsOneWidget);
+      expect(find.text('No.01'), findsOneWidget);
+      expect(find.text('No.04'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // 2. FinanceHubPage index
@@ -156,5 +156,51 @@ void main() {
 
       ctrl.dispose();
     });
+
+    testWidgets('FinanceHubPage supports interactive rightward swipe-to-return and sibling quick-switch', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final ctrl = AppController();
+      await ctrl.init();
+      ctrl.setFinanceModule(1); // Open [01] Balance & Limit
+
+      await tester.pumpWidget(
+        AnimatedBuilder(
+          animation: ctrl,
+          builder: (_, _) => MaterialApp(
+            locale: const Locale('zh'),
+            supportedLocales: const [Locale('zh'), Locale('en')],
+            localizationsDelegates: const [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            theme: AppTheme.standard,
+            home: FinanceHubPage(controller: ctrl),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('SWIPE'), findsOneWidget);
+      expect(find.text('资产'), findsOneWidget);
+
+      // Sibling quick-switch to [02] Assets
+      await tester.tap(find.text('资产'));
+      await tester.pumpAndSettle();
+      expect(ctrl.financeModule, 2);
+
+      // Rightward swipe gesture returns to Finance Hub Index (0)
+      await tester.fling(find.byType(FinanceHubPage), const Offset(220, 0), 900);
+      await tester.pumpAndSettle();
+      expect(ctrl.financeModule, 0);
+      expect(find.text('财务中枢'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      ctrl.dispose();
+    });
   });
 }
+
