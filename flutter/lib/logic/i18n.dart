@@ -48,6 +48,8 @@ class S {
 
   // Bottom Navigation (pure single-language, no duplicate English subtitle)
   String get navClock => t('Clock', '打卡', '打卡');
+  String get navWork => t('Work', '工时', '工時');
+  String get navFinance => t('Finance', '财务', '財務');
   String get navLogs => t('Logs', '记录', '記錄');
   String get navStats => t('Stats', '统计', '統計');
   String get navSettings => t('Settings', '设置', '設定');

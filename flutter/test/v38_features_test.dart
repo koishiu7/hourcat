@@ -88,7 +88,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       ctrl.openExpensesFiltered(category: ExpenseCategory.dining);
-      expect(ctrl.tabIndex, 1);
+      expect(ctrl.tabIndex, 2);
       expect(ctrl.recordsSubTab, 2);
       expect(ctrl.pendingExpenseCategory, ExpenseCategory.dining);
       ctrl.dispose();

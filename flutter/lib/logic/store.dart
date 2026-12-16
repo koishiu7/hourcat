@@ -8,6 +8,7 @@ import 'weather.dart';
 import 'expense.dart';
 import 'task.dart';
 import 'webdav.dart';
+import 'finance.dart';
 
 class AppState {
   PaySettings settings;
@@ -17,6 +18,8 @@ class AppState {
   List<ExpenseRecord> expenses; // v2.2 开支账单
   List<TaskItem> tasks; // v2.3 每日待办与短信任务日志
   Set<String> dismissedSmsKeys; // v2.4 左滑删除/忽略的短信指纹黑名单
+  List<FinanceAccount> accounts; // v4.0 资产与负债账户（银行卡/电子钱包/投资/信用卡）
+  double monthlyBudget; // v4.0 月度开支限额
   String updatedAt; // ISO8601 时间戳（用于多端 WebDAV 智能合并）
 
   AppState({
@@ -27,10 +30,13 @@ class AppState {
     List<ExpenseRecord>? expenses,
     List<TaskItem>? tasks,
     Set<String>? dismissedSmsKeys,
+    List<FinanceAccount>? accounts,
+    this.monthlyBudget = 3000.0,
     this.updatedAt = '',
   })  : expenses = expenses ?? [],
         tasks = tasks ?? [],
-        dismissedSmsKeys = dismissedSmsKeys ?? {};
+        dismissedSmsKeys = dismissedSmsKeys ?? {},
+        accounts = accounts ?? [];
 }
 
 class Store {
@@ -86,6 +92,8 @@ class Store {
       'expenses': state.expenses.map((e) => e.toJson()).toList(),
       'tasks': state.tasks.map((t) => t.toJson()).toList(),
       'dismissedSmsKeys': state.dismissedSmsKeys.toList(),
+      'accounts': state.accounts.map((a) => a.toJson()).toList(),
+      'monthlyBudget': state.monthlyBudget,
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
@@ -126,7 +134,8 @@ class Store {
           data.containsKey('settings') ||
           data.containsKey('restDays') ||
           data.containsKey('expenses') ||
-          data.containsKey('tasks');
+          data.containsKey('tasks') ||
+          data.containsKey('accounts');
       if (!hasKnownKey) return null;
 
       final settingsMap = data['settings'] is Map
@@ -178,6 +187,17 @@ class Store {
           .where((e) => e.isNotEmpty)
           .toSet();
 
+      final accounts = <FinanceAccount>[];
+      if (data['accounts'] is List) {
+        for (final item in data['accounts'] as List) {
+          if (item is Map) {
+            final acc = FinanceAccount.fromJson(Map<String, dynamic>.from(item));
+            if (acc.name.isNotEmpty) accounts.add(acc);
+          }
+        }
+      }
+      final monthlyBudget = (data['monthlyBudget'] as num?)?.toDouble() ?? 3000.0;
+
       final updatedAt = data['updatedAt']?.toString() ??
           data['exportedAt']?.toString() ??
           '';
@@ -190,6 +210,8 @@ class Store {
         expenses: expenses,
         tasks: tasks,
         dismissedSmsKeys: dismissedSmsKeys,
+        accounts: accounts,
+        monthlyBudget: monthlyBudget > 0 ? monthlyBudget : 3000.0,
         updatedAt: updatedAt,
       );
     } catch (_) {
@@ -274,7 +296,19 @@ class Store {
         return dc != 0 ? dc : a.time.compareTo(b.time);
       });
 
-    // 5. 设置以整体 updatedAt 较新的一方为准
+    // 5. 合并账户（按 id 去重，保留 updatedAt 较新者）
+    final accMap = <String, FinanceAccount>{};
+    for (final a in remote.accounts) {
+      accMap[a.id] = a;
+    }
+    for (final a in local.accounts) {
+      final ex = accMap[a.id];
+      if (ex == null || a.updatedAt.compareTo(ex.updatedAt) >= 0) {
+        accMap[a.id] = a;
+      }
+    }
+
+    // 6. 设置以整体 updatedAt 较新的一方为准
     final useRemoteSettings = remote.updatedAt.isNotEmpty &&
         remote.updatedAt.compareTo(local.updatedAt) > 0;
 
@@ -286,6 +320,8 @@ class Store {
       expenses: mergedExpenses,
       tasks: mergedTasks,
       dismissedSmsKeys: mergedDismissed,
+      accounts: accMap.values.toList(),
+      monthlyBudget: useRemoteSettings ? remote.monthlyBudget : local.monthlyBudget,
       updatedAt: DateTime.now().toIso8601String(),
     );
   }
@@ -304,6 +340,9 @@ class Store {
       'restDays': state.restDays.toList(),
       'expenses': state.expenses.map((e) => e.toJson()).toList(),
       'tasks': state.tasks.map((t) => t.toJson()).toList(),
+      'dismissedSmsKeys': state.dismissedSmsKeys.toList(),
+      'accounts': state.accounts.map((a) => a.toJson()).toList(),
+      'monthlyBudget': state.monthlyBudget,
     };
     await prefs.setString(_key, jsonEncode(data));
   }

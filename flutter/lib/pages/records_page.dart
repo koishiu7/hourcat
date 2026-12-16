@@ -16,7 +16,14 @@ import '../widgets/expense_category_badge.dart';
 
 class RecordsPage extends StatefulWidget {
   final AppController controller;
-  const RecordsPage({super.key, required this.controller});
+  final bool embedded;
+  final int? forcedSubTab;
+  const RecordsPage({
+    super.key,
+    required this.controller,
+    this.embedded = false,
+    this.forcedSubTab,
+  });
 
   @override
   State<RecordsPage> createState() => _RecordsPageState();
@@ -63,7 +70,7 @@ class _RecordsPageState extends State<RecordsPage> {
       if (pCat != null) _selectedCategories.add(pCat);
       if (pJql != null) _jqlCtrl.text = pJql;
     }
-    final subTab = c.recordsSubTab;
+    final subTab = widget.forcedSubTab ?? c.recordsSubTab;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
@@ -87,16 +94,11 @@ class _RecordsPageState extends State<RecordsPage> {
             ? tr.t('Add Task', '新增待办', '新增待辦')
             : tr.btnAddExpense;
 
-    return Scaffold(
-      backgroundColor: pal.paper,
-      body: EfStageBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
+    final contentColumn = Column(
             children: [
-              const EfTriStrip(height: 3),
+              if (!widget.embedded) const EfTriStrip(height: 3),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: EdgeInsets.fromLTRB(16, widget.embedded ? 6 : 12, 16, 8),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -111,7 +113,7 @@ class _RecordsPageState extends State<RecordsPage> {
                         label: addLabel,
                         icon: Icons.add_sharp,
                         style: EfActionStyle.primary,
-                        height: 38,
+                        height: 36,
                         onTap: () {
                           if (subTab == 0) {
                             showRecordEditorSheet(context, c);
@@ -126,20 +128,21 @@ class _RecordsPageState extends State<RecordsPage> {
                   ],
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: EfOptionGrid<int>(
-                  columns: 3,
-                  itemHeight: 36,
-                  selected: subTab,
-                  options: [
-                    (0, tr.segShiftLogs),
-                    (1, tr.t('Tasks', '待办', '待辦')),
-                    (2, tr.segExpenses),
-                  ],
-                  onSelected: (v) => c.setRecordsSubTab(v),
+              if (!widget.embedded)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: EfOptionGrid<int>(
+                    columns: 3,
+                    itemHeight: 36,
+                    selected: subTab,
+                    options: [
+                      (0, tr.segShiftLogs),
+                      (1, tr.t('Tasks', '待办', '待辦')),
+                      (2, tr.segExpenses),
+                    ],
+                    onSelected: (v) => c.setRecordsSubTab(v),
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: EfMonthNavigator(controller: c),
@@ -301,7 +304,18 @@ class _RecordsPageState extends State<RecordsPage> {
                 ..._buildExpenseFilterAndList(context, pal, tr, c, monthExpenses),
               ],
             ],
-          ),
+          );
+
+    if (widget.embedded) {
+      return contentColumn;
+    }
+
+    return Scaffold(
+      backgroundColor: pal.paper,
+      body: EfStageBackground(
+        child: SafeArea(
+          bottom: false,
+          child: contentColumn,
         ),
       ),
     );

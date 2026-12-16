@@ -12,7 +12,12 @@ import 'annual_expense_page.dart';
 
 class StatsPage extends StatefulWidget {
   final AppController controller;
-  const StatsPage({super.key, required this.controller});
+  final bool embeddedPayrollOnly;
+  const StatsPage({
+    super.key,
+    required this.controller,
+    this.embeddedPayrollOnly = false,
+  });
 
   @override
   State<StatsPage> createState() => _StatsPageState();
@@ -34,6 +39,37 @@ class _StatsPageState extends State<StatsPage> {
       dayTypeResolver: CalendarData.typeOf,
     );
     final s = c.settings;
+
+    if (widget.embeddedPayrollOnly) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+        children: [
+          EfMonthNavigator(controller: c),
+          const SizedBox(height: 12),
+          _buildPayAndDeductionPanel(pal, tr, c, summary),
+          const SizedBox(height: 12),
+          HoursDistributionCard(summary: summary),
+          const SizedBox(height: 12),
+          DailyHoursChartCard(summary: summary),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: pal.subPanel,
+              border: Border.all(color: pal.rule),
+            ),
+            child: Text(
+              tr.t(
+                'OT Rate: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · For estimation only.',
+                '加班口径：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时；五险一金与个税结果仅供估算参考。',
+                '加班口徑：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/時；五險一金與個稅結果僅供估算參考。',
+              ),
+              style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Scaffold(
       backgroundColor: pal.paper,

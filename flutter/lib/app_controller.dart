@@ -11,6 +11,7 @@ import 'logic/quotes.dart';
 import 'logic/expense.dart';
 import 'logic/task.dart';
 import 'logic/webdav.dart';
+import 'logic/finance.dart';
 
 class ImportBackupResult {
   final bool ok;
@@ -49,9 +50,11 @@ class AppController extends ChangeNotifier {
   Quote topQuote = quotes.first;
   Quote footQuote = dailyQuote();
 
-  int tabIndex = 0;
-  int recordsSubTab = 0; // 0 = Shifts, 1 = Tasks, 2 = Expenses
-  int statsSubTab = 0; // 0 = Payroll & Hours, 1 = Spending Insights
+  int tabIndex = 0; // 0 = Clock, 1 = Work, 2 = Finance, 3 = Settings
+  int workModule = 0; // 0 = Index, 1 = Shifts, 2 = Calendar, 3 = Tasks, 4 = Payroll
+  int financeModule = 0; // 0 = Index, 1 = Budget & Balance, 2 = Balance Sheet, 3 = Insights, 4 = Ledger
+  int recordsSubTab = 0; // legacy alias
+  int statsSubTab = 0; // legacy alias
   ExpenseCategory? pendingExpenseCategory;
   String? pendingExpenseJql;
   String themeVariant = 'standard'; // standard / nightshift / redline
@@ -69,6 +72,18 @@ class AppController extends ChangeNotifier {
   List<WorkRecord> get records => _state.records;
   List<ExpenseRecord> get expenses => _state.expenses.where((e) => !e.isExcludedSavings).toList();
   List<TaskItem> get tasks => _state.tasks;
+  List<FinanceAccount> get accounts => _state.accounts;
+  double get monthlyBudget => _state.monthlyBudget;
+
+  FinanceBalanceSummary get financeSummary => FinanceBalanceSummary.compute(
+        month: _state.month,
+        records: _state.records,
+        settings: _state.settings,
+        expenses: _state.expenses,
+        accounts: _state.accounts,
+        monthlyBudget: _state.monthlyBudget,
+        dayTypeResolver: CalendarData.typeOf,
+      );
   String get city => cityInfo.name;
   RegionProfile get activeRegion => regionProfileById(_state.settings.deduction.regionId);
   bool get showHeroArt => mascotMode != 'minimal';
@@ -190,29 +205,63 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setWorkModule(int module) {
+    workModule = module.clamp(0, 4);
+    notifyListeners();
+  }
+
+  void openWorkModule(int module) {
+    workModule = module.clamp(0, 4);
+    tabIndex = 1;
+    notifyListeners();
+  }
+
+  void setFinanceModule(int module) {
+    financeModule = module.clamp(0, 4);
+    notifyListeners();
+  }
+
+  void openFinanceModule(int module) {
+    financeModule = module.clamp(0, 4);
+    tabIndex = 2;
+    notifyListeners();
+  }
+
   void setRecordsSubTab(int subTab) {
     recordsSubTab = subTab;
+    if (subTab == 0) workModule = 1;
+    if (subTab == 1) workModule = 3;
+    if (subTab == 2) financeModule = 4;
     notifyListeners();
   }
 
   void setStatsSubTab(int index) {
     statsSubTab = index.clamp(0, 1);
+    if (index == 0) {
+      workModule = 4;
+      tabIndex = 1;
+    } else {
+      financeModule = 3;
+      tabIndex = 2;
+    }
     notifyListeners();
   }
 
-  /// 直接切入主底栏「统计 → 账单报表」大屏（不再弹出返回页）
+  /// 直接切入「财务 → 账单报表」模块
   void openSpendingInsights() {
     statsSubTab = 1;
+    financeModule = 3;
     tabIndex = 2;
     notifyListeners();
   }
 
-  /// 从账单报表点击分类/商户，无缝切回「记录 → 开支」并应用筛选
+  /// 在「财务」大屏内部切到流水明细并应用筛选（不跨底栏跳转）
   void openExpensesFiltered({ExpenseCategory? category, String? jql}) {
     pendingExpenseCategory = category;
     pendingExpenseJql = jql;
     recordsSubTab = 2;
-    tabIndex = 1;
+    financeModule = 4;
+    tabIndex = 2;
     notifyListeners();
   }
 
@@ -223,8 +272,112 @@ class AppController extends ChangeNotifier {
 
   void openRecordsSubTab(int subTab) {
     recordsSubTab = subTab;
-    tabIndex = 1;
+    if (subTab == 2) {
+      financeModule = 4;
+      tabIndex = 2;
+    } else {
+      workModule = subTab == 1 ? 3 : 1;
+      tabIndex = 1;
+    }
     notifyListeners();
+  }
+
+  void setMonthlyBudget(double budget) {
+    if (budget <= 0) return;
+    _state.monthlyBudget = budget;
+    save();
+    notifyListeners();
+  }
+
+  void upsertAccount(FinanceAccount account) {
+    final nowIso = DateTime.now().toIso8601String();
+    final item = account.copyWith(updatedAt: nowIso);
+    final idx = _state.accounts.indexWhere((a) => a.id == item.id);
+    if (idx >= 0) {
+      _state.accounts[idx] = item;
+    } else {
+      _state.accounts.add(item);
+    }
+    save();
+    notifyListeners();
+  }
+
+  void deleteAccount(String id) {
+    _state.accounts.removeWhere((a) => a.id == id);
+    save();
+    notifyListeners();
+  }
+
+  /// 解析银行动账短信并自动更新对应银行卡余额 + 可选记入流水
+  ParsedBankSms? importBankSms(String rawSms, {bool recordExpense = true}) {
+    final parsed = BankSmsParser.parse(rawSms);
+    if (parsed == null) return null;
+    final now = DateTime.now();
+    final nowIso = now.toIso8601String();
+
+    final idx = _state.accounts.indexWhere((a) =>
+        (parsed.last4.isNotEmpty && a.last4 == parsed.last4) ||
+        (parsed.last4.isEmpty && a.bankName == parsed.bankName));
+
+    if (idx >= 0) {
+      final ex = _state.accounts[idx];
+      final nextBalance = parsed.balanceAfter ??
+          (ex.type.isLiability
+              ? (parsed.isIncome
+                  ? (ex.balance - parsed.amount).clamp(0.0, double.infinity)
+                  : ex.balance + parsed.amount)
+              : (parsed.isIncome
+                  ? ex.balance + parsed.amount
+                  : (ex.balance - parsed.amount).clamp(0.0, double.infinity)));
+      _state.accounts[idx] = ex.copyWith(
+        balance: nextBalance,
+        updatedAt: nowIso,
+      );
+    } else {
+      final accType =
+          parsed.isCreditCard ? AccountType.creditCard : AccountType.debitCard;
+      final initBal = parsed.balanceAfter ??
+          (accType.isLiability ? (parsed.isIncome ? 0.0 : parsed.amount) : 0.0);
+      _state.accounts.add(FinanceAccount(
+        id: 'acc_${now.microsecondsSinceEpoch}',
+        name: parsed.last4.isNotEmpty
+            ? '${parsed.bankName}(${parsed.last4})'
+            : parsed.bankName,
+        bankName: parsed.bankName,
+        last4: parsed.last4,
+        type: accType,
+        balance: initBal,
+        updatedAt: nowIso,
+      ));
+    }
+
+    if (recordExpense && !parsed.isIncome) {
+      final title =
+          '${parsed.bankName}${parsed.last4.isNotEmpty ? '(${parsed.last4})' : ''} 银行动账';
+      final rec = ExpenseRecord(
+        id: 'sms_${now.microsecondsSinceEpoch}',
+        orderId: 'sms_${now.microsecondsSinceEpoch}',
+        date: Pay.dateKey(now),
+        time: '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}',
+        amount: parsed.amount,
+        title: title,
+        source: parsed.bankName,
+        counterparty: parsed.bankName,
+        category: ExpenseCategorizer.classify(
+          title: title,
+          counterparty: parsed.bankName,
+          source: parsed.bankName,
+          amount: parsed.amount,
+        ).name,
+        note: '银行短信自动识别',
+        updatedAt: nowIso,
+      );
+      _state.expenses.insert(0, rec);
+    }
+
+    save();
+    notifyListeners();
+    return parsed;
   }
 
   Future<void> setThemeVariant(String variant) async {

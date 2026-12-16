@@ -7,8 +7,8 @@ import 'ef/marks.dart';
 import 'ef/tokens.dart';
 import 'logic/i18n.dart';
 import 'pages/home_page.dart';
-import 'pages/records_page.dart';
-import 'pages/stats_page.dart';
+import 'pages/work_hub_page.dart';
+import 'pages/finance_hub_page.dart';
 import 'pages/settings_page.dart';
 
 void main() {
@@ -110,8 +110,8 @@ class RootPage extends StatelessWidget {
                 index: controller.tabIndex,
                 children: [
                   HomePage(controller: controller),
-                  RecordsPage(controller: controller),
-                  StatsPage(controller: controller),
+                  WorkHubPage(controller: controller),
+                  FinanceHubPage(controller: controller),
                   SettingsPage(controller: controller),
                 ],
               ),
@@ -125,8 +125,8 @@ class RootPage extends StatelessWidget {
     final tr = S.of(context);
     final items = [
       (Icons.schedule_sharp, tr.navClock),
-      (Icons.receipt_long_sharp, tr.navLogs),
-      (Icons.bar_chart_sharp, tr.navStats),
+      (Icons.work_history_sharp, tr.navWork),
+      (Icons.account_balance_wallet_sharp, tr.navFinance),
       (Icons.tune_sharp, tr.navSettings),
     ];
 
