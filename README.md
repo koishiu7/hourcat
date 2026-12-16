@@ -66,7 +66,7 @@
 
 ## 下载安装
 
-前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.6.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
+前往 [Releases](https://github.com/koishiu7/hourcat/releases) 下载最新版 `EndShift-v3.7.0-release.apk` 直接安装（沿用 `com.koishiu.hourcat` 包名与存储键，可覆盖升级保留全部历史记录）。
 
 ## 开发与构建
 

@@ -9,6 +9,7 @@ import '../logic/calendar.dart';
 import '../logic/lunar.dart';
 import '../logic/i18n.dart';
 import '../logic/task.dart';
+import '../logic/weather.dart';
 import '../logic/quotes.dart';
 import '../widgets/endfield_widgets.dart';
 import '../widgets/weather_card.dart';
@@ -213,7 +214,7 @@ class _HomePageState extends State<HomePage> {
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 68),
                       child: Text(
-                        w.city.startsWith('东莞') && w.city.length > 2 ? w.city.substring(2) : w.city,
+                        cityDisplayName(w.city, en: tr.en),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -239,7 +240,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      c.weatherLoading ? tr.fetching : (c.city.startsWith('东莞') && c.city.length > 2 ? c.city.substring(2) : c.city),
+                      c.weatherLoading ? tr.fetching : cityDisplayName(c.city, en: tr.en),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w700,
@@ -391,7 +392,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 1),
                       Text(
-                        '${c.activeRegion.code} · ${c.city}',
+                        '${c.activeRegion.code} · ${cityDisplayName(c.city, en: tr.en)}',
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.w700,

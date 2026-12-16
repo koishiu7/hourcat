@@ -31,6 +31,7 @@ class ImportBackupResult {
 }
 
 class AppController extends ChangeNotifier {
+  bool _disposed = false;
   AppState _state = AppState(
     settings: const PaySettings(),
     records: [],
@@ -63,7 +64,7 @@ class AppController extends ChangeNotifier {
   bool get loaded => _loaded;
   PaySettings get settings => _state.settings;
   List<WorkRecord> get records => _state.records;
-  List<ExpenseRecord> get expenses => _state.expenses;
+  List<ExpenseRecord> get expenses => _state.expenses.where((e) => !e.isExcludedSavings).toList();
   List<TaskItem> get tasks => _state.tasks;
   String get city => cityInfo.name;
   RegionProfile get activeRegion => regionProfileById(_state.settings.deduction.regionId);
@@ -520,7 +521,7 @@ class AppController extends ChangeNotifier {
   // ---- Expense Ledger & Smart Deduplication ----
 
   List<ExpenseRecord> expensesForMonth(String month) =>
-      _state.expenses.where((e) => e.date.startsWith(month)).toList();
+      expenses.where((e) => e.date.startsWith(month)).toList();
 
   double monthExpenseTotal(String month) => expensesForMonth(month)
       .fold<double>(0.0, (sum, e) => sum + e.amount);
@@ -578,6 +579,20 @@ class AppController extends ChangeNotifier {
     );
     final res = ExpenseEngine.reconcile(_state.expenses, [row]);
     _state.expenses = res.records;
+    save();
+    notifyListeners();
+  }
+
+  void updateExpenseCategory(String id, ExpenseCategory category) {
+    final next = _state.expenses
+        .map((e) => e.id == id
+            ? e.copyWith(
+                category: category.name,
+                updatedAt: DateTime.now().toIso8601String(),
+              )
+            : e)
+        .toList();
+    _state.expenses = next;
     save();
     notifyListeners();
   }
@@ -795,5 +810,16 @@ class AppController extends ChangeNotifier {
     if (webDavConfig.enabled && webDavConfig.autoSync && webDavConfig.isConfigured) {
       syncWebDavPush(silent: true);
     }
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

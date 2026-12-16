@@ -13,6 +13,7 @@ import '../logic/expense_jql.dart';
 import 'annual_expense_page.dart';
 import '../logic/task.dart';
 import '../widgets/endfield_widgets.dart';
+import '../widgets/expense_category_badge.dart';
 
 class RecordsPage extends StatefulWidget {
   final AppController controller;
@@ -25,14 +26,28 @@ class RecordsPage extends StatefulWidget {
 class _RecordsPageState extends State<RecordsPage> {
   bool _showAllExpenses = false;
   bool _syncingSms = false;
+  final TextEditingController _searchCtrl = TextEditingController();
   final TextEditingController _jqlCtrl = TextEditingController();
-  ExpenseCategory? _selectedCategory;
-  bool _showJqlHelp = false;
+  final Set<ExpenseCategory> _selectedCategories = {};
+  String? _selectedSource;
+  String _amountRange = 'all'; // all | lt20 | 20_100 | gte100
+  String _sortBy = 'date_desc'; // date_desc | amount_desc | amount_asc
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _jqlCtrl.dispose();
     super.dispose();
+  }
+
+  int get _activeFilterCount {
+    int n = 0;
+    if (_selectedCategories.isNotEmpty) n++;
+    if (_selectedSource != null) n++;
+    if (_amountRange != 'all') n++;
+    if (_sortBy != 'date_desc') n++;
+    if (_jqlCtrl.text.trim().isNotEmpty) n++;
+    return n;
   }
 
   @override
@@ -241,10 +256,18 @@ class _RecordsPageState extends State<RecordsPage> {
                             MaterialPageRoute(
                               builder: (_) => AnnualExpensePage(
                                 controller: c,
+                                onSelectCategory: (cat) {
+                                  setState(() {
+                                    _showAllExpenses = true;
+                                    _selectedCategories
+                                      ..clear()
+                                      ..add(cat);
+                                  });
+                                },
                                 onApplyJql: (q) {
                                   setState(() {
                                     _showAllExpenses = true;
-                                    _selectedCategory = null;
+                                    _selectedCategories.clear();
                                     _jqlCtrl.text = q;
                                   });
                                 },
@@ -254,14 +277,21 @@ class _RecordsPageState extends State<RecordsPage> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      SizedBox(
-                        width: 44,
-                        child: EfChamferButton(
-                          label: '',
-                          icon: Icons.auto_fix_high_outlined,
-                          style: EfActionStyle.secondary,
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _runSampleDedup(context, tr, c),
+                        child: Container(
+                          width: 38,
                           height: 36,
-                          onTap: () => _runSampleDedup(context, tr, c),
+                          decoration: BoxDecoration(
+                            color: pal.subPanel,
+                            border: Border.all(color: pal.rule),
+                          ),
+                          child: Icon(
+                            Icons.auto_fix_high_outlined,
+                            size: 17,
+                            color: pal.ink,
+                          ),
                         ),
                       ),
                     ],
@@ -298,11 +328,46 @@ class _RecordsPageState extends State<RecordsPage> {
     List<ExpenseRecord> monthExpenses,
   ) {
     final baseList = _showAllExpenses ? c.expenses : monthExpenses;
-    final catFiltered = _selectedCategory == null
-        ? baseList
-        : baseList.where((e) => e.effectiveCategory == _selectedCategory).toList();
-    final jqlRes = ExpenseJql.query(catFiltered, _jqlCtrl.text);
-    final displayed = jqlRes.items;
+
+    // 1. Visual filters (category multi-select, source, amount range, keyword)
+    Iterable<ExpenseRecord> filtered = baseList;
+    if (_selectedCategories.isNotEmpty) {
+      filtered = filtered.where((e) => _selectedCategories.contains(e.effectiveCategory));
+    }
+    if (_selectedSource != null) {
+      filtered = filtered.where((e) => e.source == _selectedSource);
+    }
+    if (_amountRange == 'lt20') {
+      filtered = filtered.where((e) => e.amount < 20.0);
+    } else if (_amountRange == '20_100') {
+      filtered = filtered.where((e) => e.amount >= 20.0 && e.amount <= 100.0);
+    } else if (_amountRange == 'gte100') {
+      filtered = filtered.where((e) => e.amount > 100.0);
+    }
+    final kw = _searchCtrl.text.trim().toLowerCase();
+    if (kw.isNotEmpty) {
+      filtered = filtered.where((e) {
+        final hay = '${e.title} ${e.counterparty} ${e.note} ${e.source} ${e.effectiveCategory.zhLabel} ${e.effectiveCategory.enLabel}'.toLowerCase();
+        return hay.contains(kw);
+      });
+    }
+
+    // 2. Optional Advanced JQL filter
+    final jqlText = _jqlCtrl.text.trim();
+    final jqlRes = ExpenseJql.query(filtered.toList(), jqlText);
+    final displayed = List<ExpenseRecord>.from(jqlRes.items);
+
+    // 3. Sort
+    if (_sortBy == 'amount_desc') {
+      displayed.sort((a, b) => b.amountCents.compareTo(a.amountCents));
+    } else if (_sortBy == 'amount_asc') {
+      displayed.sort((a, b) => a.amountCents.compareTo(b.amountCents));
+    } else {
+      displayed.sort((a, b) {
+        final cmp = b.date.compareTo(a.date);
+        return cmp != 0 ? cmp : b.time.compareTo(a.time);
+      });
+    }
 
     // Count per category in current scope
     final catCounts = <ExpenseCategory, int>{};
@@ -311,90 +376,104 @@ class _RecordsPageState extends State<RecordsPage> {
       catCounts[cat] = (catCounts[cat] ?? 0) + 1;
     }
     final activeCats = ExpenseCategory.values
-        .where((cat) => (catCounts[cat] ?? 0) > 0 || cat == _selectedCategory)
+        .where((cat) => (catCounts[cat] ?? 0) > 0 || _selectedCategories.contains(cat))
         .toList();
 
+    final filterCount = _activeFilterCount;
+
     return [
-      // JQL / Keyword Search Bar
+      // Clean Search + Mobile Visual Filter Button
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              height: 36,
-              decoration: BoxDecoration(
-                color: pal.panel,
-                border: Border.all(
-                  color: jqlRes.error != null
-                      ? pal.danger
-                      : jqlRes.isJqlMode
-                          ? pal.ink
-                          : pal.rule,
-                ),
-              ),
-              child: Row(
-                children: [
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    color: jqlRes.isJqlMode ? pal.signal : pal.subPanel,
-                    child: Text(
-                      'JQL',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                        color: jqlRes.isJqlMode ? pal.onSignal : pal.ink2,
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: pal.panel,
+                      border: Border.all(
+                        color: jqlRes.error != null ? pal.danger : pal.rule,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: TextField(
-                      controller: _jqlCtrl,
-                      onChanged: (_) => setState(() {}),
-                      style: TextStyle(fontSize: 12, color: pal.ink),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                        hintText: tr.t(
-                          'Search or JQL: category = Dining AND amount >= 20',
-                          '搜索或 JQL：category = 餐饮 AND amount >= 20',
-                          '搜尋或 JQL：category = 餐飲 AND amount >= 20',
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 9),
+                        Icon(Icons.search_sharp, size: 16, color: pal.ink2),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: TextField(
+                            controller: _searchCtrl,
+                            onChanged: (_) => setState(() {}),
+                            style: TextStyle(fontSize: 12, color: pal.ink),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              hintText: tr.t(
+                                'Search merchant, item, or note...',
+                                '搜索商户、商品或备注...',
+                                '搜尋商戶、商品或備註...',
+                              ),
+                              hintStyle: TextStyle(fontSize: 11.5, color: pal.ink2),
+                            ),
+                          ),
                         ),
-                        hintStyle: TextStyle(fontSize: 11, color: pal.ink2),
-                      ),
+                        if (_searchCtrl.text.isNotEmpty)
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => setState(() => _searchCtrl.clear()),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 7),
+                              child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  if (_jqlCtrl.text.isNotEmpty)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => setState(() => _jqlCtrl.clear()),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
+                ),
+                const SizedBox(width: 6),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _showExpenseFilterSheet(context, pal, tr, baseList),
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 11),
+                    decoration: BoxDecoration(
+                      color: filterCount > 0 ? pal.signal : pal.panel,
+                      border: Border.all(
+                        color: filterCount > 0 ? pal.ink : pal.rule,
                       ),
                     ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _showJqlHelp = !_showJqlHelp),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      decoration: BoxDecoration(
-                        border: Border(left: BorderSide(color: pal.rule)),
-                      ),
-                      child: Icon(
-                        Icons.help_outline_sharp,
-                        size: 15,
-                        color: _showJqlHelp ? pal.ink : pal.ink2,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.tune_sharp,
+                          size: 15,
+                          color: filterCount > 0 ? pal.onSignal : pal.ink,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          filterCount > 0
+                              ? '${tr.t('Filter', '筛选', '篩選')} ($filterCount)'
+                              : tr.t('Filter', '筛选', '篩選'),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: filterCount > 0 ? pal.onSignal : pal.ink,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             if (jqlRes.error != null)
               Padding(
@@ -408,64 +487,13 @@ class _RecordsPageState extends State<RecordsPage> {
                   ),
                 ),
               ),
-            if (_showJqlHelp)
-              Container(
-                margin: const EdgeInsets.only(top: 5),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: pal.subPanel,
-                  border: Border.all(color: pal.rule),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tr.t(
-                        'Fields: category, source, amount, date, title, merchant · Ops: = != ~ > >= < <= IN() AND OR NOT ORDER BY',
-                        '字段：category/分类, source/来源, amount/金额, date, title, merchant · 支持 AND / OR / NOT / IN() / ORDER BY',
-                        '欄位：category/分類, source/來源, amount/金額, date, title, merchant · 支援 AND / OR / NOT / IN() / ORDER BY',
-                      ),
-                      style: TextStyle(fontSize: 10, color: pal.ink2, height: 1.35),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 5,
-                      runSpacing: 5,
-                      children: [
-                        for (final ex in ExpenseJql.quickExamples)
-                          GestureDetector(
-                            onTap: () => setState(() {
-                              _jqlCtrl.text = ex;
-                              _showJqlHelp = false;
-                            }),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: pal.panel,
-                                border: Border.all(color: pal.rule),
-                              ),
-                              child: Text(
-                                ex,
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: pal.ink,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),
-      // Horizontal Category Filter Chips (Google Pay / PayPal style)
+      // Horizontal Icon-Badged Category Quick Chips
       if (activeCats.isNotEmpty)
         SizedBox(
-          height: 30,
+          height: 32,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
@@ -473,19 +501,25 @@ class _RecordsPageState extends State<RecordsPage> {
               _catChip(
                 pal,
                 label: tr.t('All (${baseList.length})', '全部 (${baseList.length})', '全部 (${baseList.length})'),
-                selected: _selectedCategory == null,
+                selected: _selectedCategories.isEmpty,
                 accent: pal.signal,
-                onTap: () => setState(() => _selectedCategory = null),
+                icon: Icons.apps_sharp,
+                onTap: () => setState(() => _selectedCategories.clear()),
               ),
               for (final cat in activeCats) ...[
                 const SizedBox(width: 6),
                 _catChip(
                   pal,
                   label: '${tr.en ? cat.enLabel : cat.zhShort} (${catCounts[cat] ?? 0})',
-                  selected: _selectedCategory == cat,
+                  selected: _selectedCategories.contains(cat),
                   accent: Color(cat.colorHex),
+                  icon: expenseCategoryIcon(cat),
                   onTap: () => setState(() {
-                    _selectedCategory = _selectedCategory == cat ? null : cat;
+                    if (_selectedCategories.contains(cat)) {
+                      _selectedCategories.remove(cat);
+                    } else {
+                      _selectedCategories.add(cat);
+                    }
                   }),
                 ),
               ],
@@ -500,31 +534,148 @@ class _RecordsPageState extends State<RecordsPage> {
                 : Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
-                      child: Text(
-                        tr.t(
-                          'No matching bills for current filter / JQL query.',
-                          '当前分类或 JQL 条件未匹配到账单。',
-                          '當前分類或 JQL 條件未匹配到帳單。',
-                        ),
-                        style: TextStyle(fontSize: 12, color: pal.ink2),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            tr.t(
+                              'No matching bills for current filters.',
+                              '当前筛选条件下没有匹配的账单。',
+                              '當前篩選條件下沒有符合的帳單。',
+                            ),
+                            style: TextStyle(fontSize: 12, color: pal.ink2),
+                          ),
+                          if (filterCount > 0 || _searchCtrl.text.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            GestureDetector(
+                              onTap: () => setState(() {
+                                _searchCtrl.clear();
+                                _jqlCtrl.clear();
+                                _selectedCategories.clear();
+                                _selectedSource = null;
+                                _amountRange = 'all';
+                                _sortBy = 'date_desc';
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: pal.panel,
+                                  border: Border.all(color: pal.ink),
+                                ),
+                                child: Text(
+                                  tr.t('Reset Filters', '重置全部筛选', '重設全部篩選'),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: pal.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ))
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                itemCount: displayed.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, i) => _buildExpenseRow(
-                  context,
-                  pal,
-                  tr,
-                  c,
-                  displayed[i],
-                  i + 1,
-                ),
-              ),
+            : _sortBy == 'date_desc'
+                ? _buildGroupedExpenseList(context, pal, tr, c, displayed)
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    itemCount: displayed.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, i) => _buildExpenseRow(
+                      context,
+                      pal,
+                      tr,
+                      c,
+                      displayed[i],
+                    ),
+                  ),
       ),
     ];
+  }
+
+  Widget _buildGroupedExpenseList(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    List<ExpenseRecord> items,
+  ) {
+    final groups = <String, List<ExpenseRecord>>{};
+    for (final e in items) {
+      groups.putIfAbsent(e.date, () => []).add(e);
+    }
+    final dates = groups.keys.toList();
+
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      itemCount: dates.length,
+      itemBuilder: (context, idx) {
+        final dateKey = dates[idx];
+        final dayItems = groups[dateKey]!;
+        final daySpend = dayItems
+            .where((e) => e.status != ExpenseStatus.refunded && e.amount > 0)
+            .fold<double>(0.0, (s, e) => s + e.amount);
+
+        return Padding(
+          padding: EdgeInsets.only(top: idx == 0 ? 2 : 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Date Group Header (AI记账-inspired adapted to Endfield Swiss-Industrial)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
+                child: Row(
+                  children: [
+                    Container(width: 3, height: 11, color: pal.ink),
+                    const SizedBox(width: 6),
+                    Text(
+                      _formatDateGroupHeader(dateKey, tr),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: pal.ink,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      tr.en
+                          ? 'Out ${Pay.money(daySpend)}'
+                          : '支 ${Pay.money(daySpend)}',
+                      style: EfMono.num(11, weight: FontWeight.w700, color: pal.ink2),
+                    ),
+                  ],
+                ),
+              ),
+              for (int i = 0; i < dayItems.length; i++) ...[
+                if (i > 0) const SizedBox(height: 6),
+                _buildExpenseRow(context, pal, tr, c, dayItems[i]),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  String _formatDateGroupHeader(String dateKey, S tr) {
+    final dt = DateTime.tryParse(dateKey);
+    if (dt == null) return dateKey;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(dt.year, dt.month, dt.day);
+    final diff = today.difference(target).inDays;
+
+    if (tr.en) {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const wds = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      final suffix = diff == 0 ? 'Today' : diff == 1 ? 'Yesterday' : wds[dt.weekday - 1];
+      return '${months[dt.month - 1]} ${dt.day} · $suffix';
+    }
+    const wdsZh = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    final suffix = diff == 0 ? '今天' : diff == 1 ? '昨天' : wdsZh[dt.weekday - 1];
+    return '${dt.month}月${dt.day}日 $suffix';
   }
 
   Widget _catChip(
@@ -532,6 +683,7 @@ class _RecordsPageState extends State<RecordsPage> {
     required String label,
     required bool selected,
     required Color accent,
+    required IconData icon,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -546,7 +698,7 @@ class _RecordsPageState extends State<RecordsPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(width: 6, height: 6, color: accent),
+            Icon(icon, size: 12, color: selected ? pal.signal : accent),
             const SizedBox(width: 5),
             Text(
               label,
@@ -557,6 +709,307 @@ class _RecordsPageState extends State<RecordsPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showExpenseFilterSheet(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    List<ExpenseRecord> baseList,
+  ) {
+    final tmpCats = Set<ExpenseCategory>.from(_selectedCategories);
+    String? tmpSource = _selectedSource;
+    String tmpRange = _amountRange;
+    String tmpSort = _sortBy;
+    final tmpJqlCtrl = TextEditingController(text: _jqlCtrl.text);
+    bool showAdvancedJql = _jqlCtrl.text.trim().isNotEmpty;
+
+    final sources = <String>{
+      'WeChat Pay',
+      'Alipay',
+      for (final e in baseList)
+        if (e.source.isNotEmpty) e.source,
+    }.toList();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: pal.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              14,
+              16,
+              16 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: EfSectionHeader(
+                          title: tr.t('Filter & Sort Bills', '账单筛选与排序', '帳單篩選與排序'),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(ctx),
+                        child: Icon(Icons.close_sharp, size: 20, color: pal.ink2),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  // 1. Categories (Multi-select with icons)
+                  Text(
+                    tr.t('Categories (multi-select)', '消费分类（可多选）', '消費分類（可多選）'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: pal.ink2),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final cat in ExpenseCategory.values)
+                        _catChip(
+                          pal,
+                          label: tr.en ? cat.enLabel : cat.zhShort,
+                          selected: tmpCats.contains(cat),
+                          accent: Color(cat.colorHex),
+                          icon: expenseCategoryIcon(cat),
+                          onTap: () => setSheet(() {
+                            if (tmpCats.contains(cat)) {
+                              tmpCats.remove(cat);
+                            } else {
+                              tmpCats.add(cat);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // 2. Payment Source
+                  Text(
+                    tr.t('Payment Platform', '支付平台', '支付平台'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: pal.ink2),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _filterPill(
+                        pal,
+                        label: tr.t('All', '全部', '全部'),
+                        selected: tmpSource == null,
+                        onTap: () => setSheet(() => tmpSource = null),
+                      ),
+                      for (final src in sources)
+                        _filterPill(
+                          pal,
+                          label: _localizedSource(tr, src),
+                          selected: tmpSource == src,
+                          onTap: () => setSheet(() => tmpSource = tmpSource == src ? null : src),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // 3. Amount Range
+                  Text(
+                    tr.t('Amount Range', '金额区间', '金額區間'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: pal.ink2),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final item in [
+                        ('all', tr.t('Any', '不限', '不限')),
+                        ('lt20', '< ¥20'),
+                        ('20_100', '¥20 – ¥100'),
+                        ('gte100', '> ¥100'),
+                      ])
+                        _filterPill(
+                          pal,
+                          label: item.$2,
+                          selected: tmpRange == item.$1,
+                          onTap: () => setSheet(() => tmpRange = item.$1),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // 4. Sort
+                  Text(
+                    tr.t('Sort Order', '排序方式', '排序方式'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: pal.ink2),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final item in [
+                        ('date_desc', tr.t('Newest First', '按时间最新', '按時間最新')),
+                        ('amount_desc', tr.t('Highest Amount', '金额从高到低', '金額由高到低')),
+                        ('amount_asc', tr.t('Lowest Amount', '金额从低到高', '金額由低到高')),
+                      ])
+                        _filterPill(
+                          pal,
+                          label: item.$2,
+                          selected: tmpSort == item.$1,
+                          onTap: () => setSheet(() => tmpSort = item.$1),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  // 5. Collapsible Advanced JQL
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setSheet(() => showAdvancedJql = !showAdvancedJql),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: pal.subPanel,
+                        border: Border.all(color: pal.rule),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.code_sharp, size: 15, color: pal.ink2),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              tr.t('Advanced JQL Query (Optional)', '高级 JQL 语法（可选）', '進階 JQL 語法（可選）'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            showAdvancedJql ? Icons.expand_less_sharp : Icons.expand_more_sharp,
+                            size: 18,
+                            color: pal.ink2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (showAdvancedJql) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: tmpJqlCtrl,
+                      style: EfMono.num(11.5, weight: FontWeight.w600, color: pal.ink),
+                      decoration: InputDecoration(
+                        hintText: 'category = 餐饮 AND amount >= 20',
+                        hintStyle: TextStyle(fontSize: 11, color: pal.ink2),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: [
+                        for (final ex in ExpenseJql.quickExamples)
+                          GestureDetector(
+                            onTap: () => setSheet(() => tmpJqlCtrl.text = ex),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: pal.subPanel,
+                                border: Border.all(color: pal.rule),
+                              ),
+                              child: Text(
+                                ex,
+                                style: TextStyle(fontSize: 9.5, color: pal.ink),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: EfChamferButton(
+                          label: tr.t('Reset', '重置', '重設'),
+                          style: EfActionStyle.secondary,
+                          height: 40,
+                          onTap: () {
+                            setState(() {
+                              _selectedCategories.clear();
+                              _selectedSource = null;
+                              _amountRange = 'all';
+                              _sortBy = 'date_desc';
+                              _jqlCtrl.clear();
+                            });
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: EfChamferButton(
+                          label: tr.t('Apply Filters', '应用筛选', '套用篩選'),
+                          style: EfActionStyle.primary,
+                          height: 40,
+                          onTap: () {
+                            setState(() {
+                              _selectedCategories
+                                ..clear()
+                                ..addAll(tmpCats);
+                              _selectedSource = tmpSource;
+                              _amountRange = tmpRange;
+                              _sortBy = tmpSort;
+                              _jqlCtrl.text = tmpJqlCtrl.text.trim();
+                            });
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filterPill(
+    EndShiftColors pal, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? pal.ink : pal.subPanel,
+          border: Border.all(color: selected ? pal.ink : pal.rule),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: selected ? pal.panel : pal.ink,
+          ),
         ),
       ),
     );
@@ -1287,12 +1740,12 @@ class _RecordsPageState extends State<RecordsPage> {
     S tr,
     AppController c,
     ExpenseRecord exp,
-    int index,
   ) {
-    final idxStr = index.toString().padLeft(2, '0');
     final isRefunded = exp.status == ExpenseStatus.refunded;
     final isMerged = exp.status == ExpenseStatus.merged;
     final isRepurchase = exp.status == ExpenseStatus.repurchase;
+    final cat = exp.effectiveCategory;
+    final catColor = Color(cat.colorHex);
 
     String statusTag = '';
     if (isMerged) statusTag = tr.t('Merged', '跨平台合并', '跨平台合併');
@@ -1301,25 +1754,16 @@ class _RecordsPageState extends State<RecordsPage> {
 
     return EfBox(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      onTap: () => _showExpenseDetailSheet(context, pal, tr, c, exp),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Container(
-            width: 26,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            color: isMerged || isRepurchase ? pal.signal : pal.chip,
-            alignment: Alignment.center,
-            child: Text(
-              idxStr,
-              style: EfMono.tag(
-                10,
-                weight: FontWeight.w800,
-                color: isMerged || isRepurchase ? pal.onSignal : pal.ink2,
-                letterSpacing: 0.3,
-              ),
-            ),
+          ExpenseCategoryIconBox(
+            category: cat,
+            size: 38,
+            iconSize: 19,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 11),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1342,15 +1786,15 @@ class _RecordsPageState extends State<RecordsPage> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     _tag(
-                      tr.en ? exp.effectiveCategory.enLabel : exp.effectiveCategory.zhShort,
-                      Color(exp.effectiveCategory.colorHex).withValues(alpha: 0.14),
-                      Color(exp.effectiveCategory.colorHex),
-                      Color(exp.effectiveCategory.colorHex).withValues(alpha: 0.45),
+                      tr.en ? cat.enLabel : cat.zhShort,
+                      catColor.withValues(alpha: 0.14),
+                      catColor,
+                      catColor.withValues(alpha: 0.45),
                     ),
                     _tag(
                       _localizedSource(tr, exp.source),
                       pal.subPanel,
-                      pal.ink,
+                      pal.ink2,
                       pal.rule,
                     ),
                     if (statusTag.isNotEmpty)
@@ -1360,10 +1804,11 @@ class _RecordsPageState extends State<RecordsPage> {
                         isRefunded ? pal.ink2 : pal.onSignal,
                         isRefunded ? pal.rule : pal.signal,
                       ),
-                    Text(
-                      '${exp.date.length >= 10 ? exp.date.substring(5) : exp.date} ${exp.time}',
-                      style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.2),
-                    ),
+                    if (exp.time.isNotEmpty)
+                      Text(
+                        exp.time,
+                        style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+                      ),
                   ],
                 ),
                 if (exp.note.isNotEmpty) ...[
@@ -1372,7 +1817,11 @@ class _RecordsPageState extends State<RecordsPage> {
                     exp.note,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, color: pal.restAccent, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: pal.restAccent,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ],
@@ -1385,7 +1834,7 @@ class _RecordsPageState extends State<RecordsPage> {
               Text(
                 isRefunded ? '¥0.00' : '-${Pay.money(exp.amount)}',
                 style: EfMono.num(
-                  14,
+                  14.5,
                   weight: FontWeight.w900,
                   color: isRefunded ? pal.ink2 : pal.ink,
                 ),
@@ -1397,16 +1846,251 @@ class _RecordsPageState extends State<RecordsPage> {
                 ),
             ],
           ),
-          const SizedBox(width: 4),
-          GestureDetector(
-            onTap: () => c.deleteExpense(exp.id),
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(Icons.close_sharp, size: 15, color: pal.ink2),
-            ),
-          ),
         ],
       ),
+    );
+  }
+
+  /// Google Pay 风格收据详情弹窗（终末地工业化改造 + 1 键改分类）
+  void _showExpenseDetailSheet(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+    ExpenseRecord exp,
+  ) {
+    ExpenseCategory currentCat = exp.effectiveCategory;
+    final isRefunded = exp.status == ExpenseStatus.refunded;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: pal.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        tr.t('TRANSACTION RECEIPT', '账单收据详情', '帳單收據詳情'),
+                        style: EfMono.tag(10.5, weight: FontWeight.w800, color: pal.ink2),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(ctx),
+                        child: Icon(Icons.close_sharp, size: 20, color: pal.ink2),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  // Centered Hero Emblem + Merchant + Big Amount (Google Pay style)
+                  Center(
+                    child: ExpenseCategoryIconBox(
+                      category: currentCat,
+                      size: 56,
+                      iconSize: 28,
+                      filled: true,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    exp.counterparty.isNotEmpty ? exp.counterparty : exp.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: pal.ink,
+                    ),
+                  ),
+                  if (exp.counterparty.isNotEmpty && exp.counterparty != exp.title) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      exp.title,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: pal.ink2),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Center(
+                    child: Text(
+                      isRefunded ? '¥0.00' : '-${Pay.money(exp.amount)}',
+                      style: EfMono.num(
+                        32,
+                        weight: FontWeight.w900,
+                        color: isRefunded ? pal.ink2 : pal.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Center(
+                    child: Text(
+                      '${exp.date}${exp.time.isNotEmpty ? ' · ${exp.time}' : ''}',
+                      style: EfMono.num(11.5, weight: FontWeight.w600, color: pal.ink2),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  // Structured Receipt Breakdown Card
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: pal.subPanel,
+                      border: Border.all(color: pal.rule),
+                    ),
+                    child: Column(
+                      children: [
+                        _receiptMetaRow(
+                          pal,
+                          tr.t('Platform', '支付渠道', '支付管道'),
+                          _localizedSource(tr, exp.source),
+                        ),
+                        if (exp.orderId.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          _receiptMetaRow(
+                            pal,
+                            tr.t('Order No.', '交易单号', '交易單號'),
+                            exp.orderId,
+                          ),
+                        ],
+                        if (exp.note.isNotEmpty) ...[
+                          const SizedBox(height: 7),
+                          _receiptMetaRow(
+                            pal,
+                            tr.t('Note', '对账备注', '對帳備註'),
+                            exp.note,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  // 1-Tap Category Override Grid (All 8 categories with icons & colors)
+                  Text(
+                    tr.t('Tap to Reassign Category', '点击一键修改分类', '點擊一鍵修改分類'),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: pal.ink2),
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.count(
+                    crossAxisCount: 4,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                    childAspectRatio: 1.55,
+                    children: [
+                      for (final cat in ExpenseCategory.values)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            setSheet(() => currentCat = cat);
+                            c.updateExpenseCategory(exp.id, cat);
+                          },
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: currentCat == cat
+                                  ? Color(cat.colorHex).withValues(alpha: 0.18)
+                                  : pal.subPanel,
+                              border: Border.all(
+                                color: currentCat == cat
+                                    ? Color(cat.colorHex)
+                                    : pal.rule,
+                                width: currentCat == cat ? 1.5 : 1,
+                              ),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  expenseCategoryIcon(cat),
+                                  size: 16,
+                                  color: Color(cat.colorHex),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  tr.en ? cat.enLabel : cat.zhShort,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: currentCat == cat
+                                        ? FontWeight.w900
+                                        : FontWeight.w600,
+                                    color: pal.ink,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: EfChamferButton(
+                          label: tr.t('Delete Bill', '删除账单', '刪除帳單'),
+                          icon: Icons.delete_outline_sharp,
+                          style: EfActionStyle.secondary,
+                          height: 40,
+                          onTap: () {
+                            c.deleteExpense(exp.id);
+                            Navigator.pop(ctx);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: EfChamferButton(
+                          label: tr.t('Done', '完成', '完成'),
+                          style: EfActionStyle.primary,
+                          height: 40,
+                          onTap: () => Navigator.pop(ctx),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _receiptMetaRow(EndShiftColors pal, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 11, color: pal.ink2, fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: EfMono.num(11, weight: FontWeight.w700, color: pal.ink),
+          ),
+        ),
+      ],
     );
   }
 

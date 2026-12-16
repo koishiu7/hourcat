@@ -53,7 +53,7 @@ class ExpenseJql {
   static const List<String> quickExamples = [
     'category = 餐饮 AND amount >= 20',
     'source = 支付宝 ORDER BY amount DESC',
-    'category IN (餐饮, 出行) AND amount > 10',
+    'category IN (餐饮, 车费) AND amount > 10',
     'title ~ "京东" OR merchant ~ "美团"',
   ];
 

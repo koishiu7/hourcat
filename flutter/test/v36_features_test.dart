@@ -9,7 +9,7 @@ import 'package:hourcat/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  group('v3.6 Expense Categorization (Google Pay / PayPal Style)', () {
+  group('v3.6/v3.7 Expense Categorization', () {
     test('classifies real Chinese & international bills accurately', () {
       expect(
         ExpenseCategorizer.classify(title: '西街97·原切牛排·意面', counterparty: '西街97'),
@@ -17,19 +17,19 @@ void main() {
       );
       expect(
         ExpenseCategorizer.classify(title: '东莞地铁', counterparty: '东莞轨道交通'),
-        ExpenseCategory.transport,
+        ExpenseCategory.fare,
       );
       expect(
         ExpenseCategorizer.classify(title: '京东-订单编号37084510', counterparty: '京东'),
-        ExpenseCategory.shopping,
+        ExpenseCategory.consumption,
       );
       expect(
         ExpenseCategorizer.classify(title: '入耳式耳机硅胶套通用耳机'),
-        ExpenseCategory.shopping,
+        ExpenseCategory.consumption,
       );
       expect(
         ExpenseCategorizer.classify(title: '山姆会员商店', counterparty: '沃尔玛'),
-        ExpenseCategory.groceries,
+        ExpenseCategory.consumption,
       );
       expect(
         ExpenseCategorizer.classify(title: '中国移动话费充值'),
@@ -37,15 +37,15 @@ void main() {
       );
       expect(
         ExpenseCategorizer.classify(title: 'Apple iCloud+ 200GB'),
-        ExpenseCategory.digital,
+        ExpenseCategory.bills,
       );
       expect(
         ExpenseCategorizer.classify(title: '猫眼电影票'),
-        ExpenseCategory.entertainment,
+        ExpenseCategory.consumption,
       );
       expect(
         ExpenseCategorizer.classify(title: '大参林药房'),
-        ExpenseCategory.health,
+        ExpenseCategory.medical,
       );
     });
 
@@ -113,13 +113,13 @@ void main() {
       expect(r1.error, isNull);
       expect(r1.items.map((e) => e.id).toList(), ['1']);
 
-      final r2 = ExpenseJql.query(sample, 'category IN (餐饮, 出行) ORDER BY amount DESC');
+      final r2 = ExpenseJql.query(sample, 'category IN (餐饮, 车费) ORDER BY amount DESC');
       expect(r2.items.map((e) => e.id).toList(), ['1', '4', '3']);
 
       final r3 = ExpenseJql.query(sample, 'source = 微信支付 AND NOT (amount < 10)');
       expect(r3.items.map((e) => e.id).toList(), ['2']);
 
-      final r4 = ExpenseJql.query(sample, '分类 = 购物 AND 金额 > 100');
+      final r4 = ExpenseJql.query(sample, '分类 = 消费 AND 金额 > 100');
       expect(r4.items.map((e) => e.id).toList(), ['2']);
 
       final r5 = ExpenseJql.query(sample, 'title ~ "京东" OR merchant ~ "瑞幸"');
@@ -165,7 +165,9 @@ void main() {
         ),
       );
       await tester.pump(const Duration(seconds: 2));
-      final err = tester.takeException(); if (err != null) debugPrint(err.toString()); expect(err, isNull);
+      final err = tester.takeException();
+      if (err != null) debugPrint(err.toString());
+      expect(err, isNull);
       ctrl.dispose();
     });
   });

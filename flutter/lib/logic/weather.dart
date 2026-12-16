@@ -588,3 +588,64 @@ Future<List<CityInfo>> searchCities(String query) async {
     );
   }).where((c) => c.name.isNotEmpty).toList();
 }
+
+/// 返回适合首页胶囊与 HUD 的纯净单语城市短名（英文纯英文、中文纯中文，且不重复「东莞」前缀）
+String cityDisplayName(String rawCity, {required bool en}) {
+  const enMap = <String, String>{
+    '东莞大宁': 'Daning',
+    '东莞虎门': 'Humen',
+    '虎门': 'Humen',
+    '东莞长安': "Chang'an",
+    '东莞松山湖': 'Songshan Lake',
+    '东莞南城': 'Nancheng',
+    '东莞东城': 'Dongcheng',
+    '东莞厚街': 'Houjie',
+    '东莞塘厦': 'Tangxia',
+    '东莞凤岗': 'Fenggang',
+    '东莞常平': 'Changping',
+    '东莞': 'Dongguan',
+    '深圳': 'Shenzhen',
+    '广州': 'Guangzhou',
+    '佛山': 'Foshan',
+    '珠海': 'Zhuhai',
+    '惠州': 'Huizhou',
+    '厦门': 'Xiamen',
+    '泉州': 'Quanzhou',
+    '福州': 'Fuzhou',
+    '长沙': 'Changsha',
+    '常德': 'Changde',
+    '上海': 'Shanghai',
+    '北京': 'Beijing',
+    '杭州': 'Hangzhou',
+    '成都': 'Chengdu',
+    '武汉': 'Wuhan',
+    '南京': 'Nanjing',
+    '重庆': 'Chongqing',
+    '苏州': 'Suzhou',
+    '香港': 'Hong Kong',
+    '台北': 'Taipei',
+  };
+  const zhShortMap = <String, String>{
+    '东莞大宁': '大宁',
+    '东莞虎门': '虎门',
+    '东莞长安': '长安',
+    '东莞松山湖': '松山湖',
+    '东莞南城': '南城',
+    '东莞东城': '东城',
+    '东莞厚街': '厚街',
+    '东莞塘厦': '塘厦',
+    '东莞凤岗': '凤岗',
+    '东莞常平': '常平',
+    'Tokyo': '东京',
+    'Singapore': '新加坡',
+    'London': '伦敦',
+    'New York': '纽约',
+    'Sydney': '悉尼',
+  };
+  if (en) {
+    return enMap[rawCity] ?? rawCity;
+  }
+  if (zhShortMap.containsKey(rawCity)) return zhShortMap[rawCity]!;
+  if (rawCity.startsWith('东莞') && rawCity.length > 2) return rawCity.substring(2);
+  return rawCity;
+}
