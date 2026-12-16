@@ -19,6 +19,7 @@ class AnnualExpensePage extends StatefulWidget {
   final ValueChanged<String>? onApplyJql;
   final ValueChanged<ExpenseCategory>? onSelectCategory;
   final ExpenseReportPeriod initialPeriod;
+  final bool embedded;
 
   const AnnualExpensePage({
     super.key,
@@ -26,6 +27,7 @@ class AnnualExpensePage extends StatefulWidget {
     this.onApplyJql,
     this.onSelectCategory,
     this.initialPeriod = ExpenseReportPeriod.year,
+    this.embedded = false,
   });
 
   @override
@@ -210,55 +212,51 @@ class _AnnualExpensePageState extends State<AnnualExpensePage> {
         ),
     ];
 
-    return Scaffold(
-      backgroundColor: pal.paper,
-      body: EfStageBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              const EfTriStrip(height: 3),
-              // Top bar
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 16, 8),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => Navigator.of(context).pop(),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: pal.panel,
-                          border: Border.all(color: pal.rule),
-                        ),
-                        child: Icon(Icons.arrow_back_sharp, size: 18, color: pal.ink),
-                      ),
+    final contentColumn = Column(
+      children: [
+        if (!widget.embedded) ...[
+          const EfTriStrip(height: 3),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 16, 8),
+            child: Row(
+              children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: pal.panel,
+                      border: Border.all(color: pal.rule),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr.t('Spending Insights', '账单收支报表', '帳單收支報表'),
-                            style: EfType.ui(17, weight: 800, color: pal.ink),
-                          ),
-                          Text(
-                            tr.t(
-                              'Category Donut · Trend · Top Merchants',
-                              '分类环形占比 · 周期趋势 · 消费排行',
-                              '分類環形佔比 · 週期趨勢 · 消費排行',
-                            ),
-                            style: TextStyle(fontSize: 10.5, color: pal.ink2),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    child: Icon(Icons.arrow_back_sharp, size: 18, color: pal.ink),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr.t('Spending Insights', '账单收支报表', '帳單收支報表'),
+                        style: EfType.ui(17, weight: 800, color: pal.ink),
+                      ),
+                      Text(
+                        tr.t(
+                          'Category Donut · Trend · Top Merchants',
+                          '分类环形占比 · 周期趋势 · 消费排行',
+                          '分類環形佔比 · 週期趨勢 · 消費排行',
+                        ),
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
               // Period Switcher: 周 / 月 / 年
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -398,8 +396,17 @@ class _AnnualExpensePageState extends State<AnnualExpensePage> {
                   ],
                 ),
               ),
-            ],
-          ),
+      ],
+    );
+
+    if (widget.embedded) return contentColumn;
+
+    return Scaffold(
+      backgroundColor: pal.paper,
+      body: EfStageBackground(
+        child: SafeArea(
+          bottom: false,
+          child: contentColumn,
         ),
       ),
     );
@@ -578,10 +585,10 @@ class _AnnualExpensePageState extends State<AnnualExpensePage> {
       onTap: () {
         if (widget.onSelectCategory != null) {
           widget.onSelectCategory!(cat);
-          Navigator.of(context).pop();
+          if (!widget.embedded) Navigator.of(context).pop();
         } else if (widget.onApplyJql != null) {
           widget.onApplyJql!(ExpenseJql.buildCategoryQuery(cat));
-          Navigator.of(context).pop();
+          if (!widget.embedded) Navigator.of(context).pop();
         }
       },
       child: Row(
@@ -770,7 +777,7 @@ class _AnnualExpensePageState extends State<AnnualExpensePage> {
               onTap: () {
                 if (widget.onApplyJql != null) {
                   widget.onApplyJql!(ExpenseJql.buildMerchantQuery(topMerchants[i].key));
-                  Navigator.of(context).pop();
+                  if (!widget.embedded) Navigator.of(context).pop();
                 }
               },
               child: Padding(

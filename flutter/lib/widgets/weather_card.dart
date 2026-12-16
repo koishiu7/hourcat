@@ -127,7 +127,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                EfSectionHeader(title: c.city),
+                                EfSectionHeader(title: cityDisplayName(c.city, en: tr.en)),
                                 const SizedBox(height: 2),
                                 Padding(
                                   padding: const EdgeInsets.only(left: 11),
@@ -186,6 +186,8 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
                               _build7DaySection(pal, tr, w),
                             ],
                             const SizedBox(height: 14),
+                            _buildEnvAndWindHud(ctx, pal, tr, w),
+                            const SizedBox(height: 10),
                             _buildTelemetryGrid(ctx, pal, tr, w),
                             const SizedBox(height: 12),
                             _buildAstronomyCard(ctx, pal, tr, w),
@@ -692,6 +694,379 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
           ],
         ),
       ),
+    );
+  }
+
+  /// v3.8 · 空气质量 / 紫外线与光照 / 体感温度 / 风力罗盘 2×2 工业监测面板
+  Widget _buildEnvAndWindHud(
+    BuildContext ctx,
+    EndShiftColors pal,
+    S tr,
+    Weather w,
+  ) {
+    final aqiVal = w.aqi;
+    final aqiFrac = aqiVal != null ? (aqiVal / 300.0).clamp(0.02, 1.0) : 0.05;
+    final aqiLevel = tr.en ? w.aqiLevelEn : w.aqiLevelZh;
+    final aqiAdvice = tr.en ? w.aqiAdviceEn : w.aqiAdviceZh;
+    final aqiAccent = aqiVal == null
+        ? pal.ink2
+        : aqiVal <= 50
+            ? const Color(0xFF22C55E)
+            : aqiVal <= 100
+                ? const Color(0xFFEAB308)
+                : aqiVal <= 150
+                    ? const Color(0xFFF97316)
+                    : const Color(0xFFEF4444);
+
+    final uvVal = w.uvIndex;
+    final uvFrac = uvVal != null ? (uvVal / 11.0).clamp(0.02, 1.0) : 0.05;
+    final uvLevel = tr.en ? w.uvLevelEn : w.uvLevelZh;
+    final uvAdvice = tr.en ? w.uvAdviceEn : w.uvAdviceZh;
+    final uvAccent = uvVal == null
+        ? pal.ink2
+        : uvVal < 3
+            ? const Color(0xFF22C55E)
+            : uvVal < 6
+                ? const Color(0xFFEAB308)
+                : uvVal < 8
+                    ? const Color(0xFFF97316)
+                    : const Color(0xFFEF4444);
+
+    final feelsDiff = w.feels - w.temp;
+    final feelsNote = feelsDiff <= -1.5
+        ? tr.t('Feels cooler than actual', '体感更凉一些', '體感更涼一些')
+        : feelsDiff >= 1.5
+            ? tr.t('Feels warmer than actual', '体感偏闷热', '體感偏悶熱')
+            : tr.t('Similar to actual temp', '与实际气温相近', '與實際氣溫相近');
+
+    final windLevel = w.beaufortScale;
+    final windDesc = tr.en ? w.beaufortDescEn : w.beaufortDescZh;
+
+    return Column(
+      children: [
+        // Row 1: 空气质量 (AQI) + 紫外线与光照 (UV & Solar)
+        SizedBox(
+          height: 152,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: EfBox(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => _showMetricDetail(
+                    ctx,
+                    pal,
+                    tr,
+                    title: tr.t('Air Quality', '空气质量', '空氣品質'),
+                    accentColor: aqiAccent,
+                    rows: [
+                      ('AQI (US)', aqiVal != null ? '$aqiVal ($aqiLevel)' : '—'),
+                      ('PM2.5', w.pm25 != null ? '${w.pm25!.toStringAsFixed(1)} µg/m³' : '—'),
+                      ('PM10', w.pm10 != null ? '${w.pm10!.toStringAsFixed(1)} µg/m³' : '—'),
+                      (tr.t('Advice', '防护建议', '防護建議'), aqiAdvice),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.eco_outlined, size: 13, color: aqiAccent),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              tr.t('Air Quality', '空气质量', '空氣品質'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            aqiLevel,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: pal.ink,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            aqiVal != null ? '$aqiVal' : '—',
+                            style: EfMono.num(15, weight: FontWeight.w800, color: aqiAccent),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      _SpectrumBar(
+                        fraction: aqiFrac,
+                        colors: const [
+                          Color(0xFF22C55E),
+                          Color(0xFFEAB308),
+                          Color(0xFFF97316),
+                          Color(0xFFEF4444),
+                          Color(0xFF7C3AED),
+                        ],
+                        dotBorder: pal.panel,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        aqiAdvice,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2, height: 1.25),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: EfBox(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => _showMetricDetail(
+                    ctx,
+                    pal,
+                    tr,
+                    title: tr.t('UV & Solar', '紫外线与光照', '紫外線與光照'),
+                    accentColor: uvAccent,
+                    rows: [
+                      (tr.t('UV Index', '当前紫外线', '目前紫外線'), uvVal != null ? '${uvVal.toStringAsFixed(1)} ($uvLevel)' : '—'),
+                      (tr.t('Today Peak UV', '今日峰值 UV', '今日峰值 UV'), w.uvIndexMax != null ? w.uvIndexMax!.toStringAsFixed(1) : '—'),
+                      (tr.t('Solar Irradiance', '太阳光照强度', '太陽光照強度'), w.solarRadiation != null ? '${w.solarRadiation!.round()} W/m² (${w.solarLevel(en: tr.en)})' : '—'),
+                      (tr.t('Protection', '防晒建议', '防曬建議'), uvAdvice),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.wb_sunny_outlined, size: 13, color: uvAccent),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              tr.t('UV & Solar', '紫外线指数', '紫外線指數'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            uvLevel,
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                              color: pal.ink,
+                              height: 1.05,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            uvVal != null ? '${uvVal.round()}' : '—',
+                            style: EfMono.num(15, weight: FontWeight.w800, color: uvAccent),
+                          ),
+                          if (w.solarRadiation != null) ...[
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                              color: pal.subPanel,
+                              child: Text(
+                                '${w.solarRadiation!.round()}W',
+                                style: EfMono.tag(8.5, weight: FontWeight.w700, color: pal.ink2),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      _SpectrumBar(
+                        fraction: uvFrac,
+                        colors: const [
+                          Color(0xFF22C55E),
+                          Color(0xFFEAB308),
+                          Color(0xFFF97316),
+                          Color(0xFFEF4444),
+                          Color(0xFFD946EF),
+                        ],
+                        dotBorder: pal.panel,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        uvAdvice,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2, height: 1.25),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        // Row 2: 体感温度 (Feels Like) + 风力罗盘 (Wind Compass)
+        SizedBox(
+          height: 174,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: EfBox(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => _showMetricDetail(
+                    ctx,
+                    pal,
+                    tr,
+                    title: tr.weatherFeels,
+                    accentColor: _tempColor(w.feels, pal.isDark),
+                    rows: [
+                      (tr.weatherFeels, '${w.feels.toStringAsFixed(1)} °C'),
+                      (tr.t('Actual Temp', '实际气温', '實際氣溫'), '${w.temp.toStringAsFixed(1)} °C'),
+                      (tr.weatherHumidity, '${w.humidity}%'),
+                      (tr.t('Assessment', '体感评估', '體感評估'), feelsNote),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.thermostat_outlined,
+                            size: 13,
+                            color: _tempColor(w.feels, pal.isDark),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              tr.weatherFeels,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${w.feels.round()}°',
+                        style: EfMono.num(30, weight: FontWeight.w900, color: pal.ink),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr.t(
+                          'Actual: ${w.temp.round()}°',
+                          '实际气温：${w.temp.round()}°',
+                          '實際氣溫：${w.temp.round()}°',
+                        ),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: pal.ink,
+                        ),
+                      ),
+                      const Spacer(),
+                      const SizedBox(height: 6),
+                      Text(
+                        feelsNote,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: EfBox(
+                  padding: const EdgeInsets.all(12),
+                  onTap: () => _showMetricDetail(
+                    ctx,
+                    pal,
+                    tr,
+                    title: tr.weatherWind,
+                    accentColor: pal.weatherRain,
+                    rows: [
+                      (tr.t('Force', '蒲福风级', '蒲福風級'), tr.en ? 'Level $windLevel' : '$windLevel 级'),
+                      (tr.t('Speed', '持续风速', '持續風速'), w.wind != null ? '${w.wind!.toStringAsFixed(1)} km/h' : '—'),
+                      (tr.t('Gusts', '最大阵风', '最大陣風'), w.windGusts != null ? '${w.windGusts!.toStringAsFixed(1)} km/h' : '—'),
+                      (tr.t('Direction', '风向方位角', '風向方位角'), w.windDirection != null ? '${tr.en ? w.windCompass : w.windDirZh} (${w.windDirection}°)' : '—'),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.air_sharp, size: 13, color: pal.weatherRain),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              tr.t('Wind', '风力罗盘', '風力羅盤'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: pal.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Center(
+                        child: _WindCompassDial(
+                          windDirectionDeg: w.windDirection ?? 45,
+                          beaufortLevel: windLevel,
+                          en: tr.en,
+                          pal: pal,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        windDesc,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -1567,4 +1942,172 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
       );
     },
   );
+}
+
+/// 终末地瑞士工业风 · 圆形风力罗盘（带 36 刻度环、风向箭头与居中风级）
+class _WindCompassDial extends StatelessWidget {
+  final int windDirectionDeg;
+  final int beaufortLevel;
+  final bool en;
+  final EndShiftColors pal;
+
+  const _WindCompassDial({
+    required this.windDirectionDeg,
+    required this.beaufortLevel,
+    required this.en,
+    required this.pal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 92,
+      height: 92,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: const Size.square(92),
+            painter: _WindCompassPainter(
+              deg: windDirectionDeg.toDouble(),
+              tickColor: pal.rule,
+              arrowColor: pal.ink,
+              accentColor: pal.weatherRain,
+              centerBg: pal.subPanel,
+            ),
+          ),
+          Positioned(
+            top: 2,
+            child: Text(
+              en ? 'N' : '北',
+              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: pal.ink2),
+            ),
+          ),
+          Positioned(
+            bottom: 2,
+            child: Text(
+              en ? 'S' : '南',
+              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: pal.ink2),
+            ),
+          ),
+          Positioned(
+            left: 3,
+            child: Text(
+              en ? 'W' : '西',
+              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: pal.ink2),
+            ),
+          ),
+          Positioned(
+            right: 3,
+            child: Text(
+              en ? 'E' : '东',
+              style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: pal.ink2),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$beaufortLevel',
+                style: EfMono.num(16, weight: FontWeight.w900, color: pal.ink, height: 1.0),
+              ),
+              Text(
+                en ? 'BFT' : '级',
+                style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: pal.ink2),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WindCompassPainter extends CustomPainter {
+  final double deg;
+  final Color tickColor;
+  final Color arrowColor;
+  final Color accentColor;
+  final Color centerBg;
+
+  _WindCompassPainter({
+    required this.deg,
+    required this.tickColor,
+    required this.arrowColor,
+    required this.accentColor,
+    required this.centerBg,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final rOuter = size.width / 2 - 12;
+    final rInner = rOuter - 5;
+
+    final tickPaint = Paint()
+      ..color = tickColor
+      ..strokeWidth = 1.1;
+
+    for (int i = 0; i < 36; i++) {
+      final angle = i * 10 * math.pi / 180.0;
+      final isCardinal = i % 9 == 0;
+      final r1 = isCardinal ? rInner - 1.5 : rInner;
+      final p1 = Offset(c.dx + r1 * math.sin(angle), c.dy - r1 * math.cos(angle));
+      final p2 = Offset(c.dx + rOuter * math.sin(angle), c.dy - rOuter * math.cos(angle));
+      canvas.drawLine(p1, p2, tickPaint);
+    }
+
+    // Center badge disk
+    canvas.drawCircle(c, 18, Paint()..color = centerBg);
+    canvas.drawCircle(
+      c,
+      18,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..color = tickColor,
+    );
+
+    // Wind vector arrow (blowing FROM deg -> TO deg + 180)
+    final radFrom = deg * math.pi / 180.0;
+    final radTo = (deg + 180.0) * math.pi / 180.0;
+
+    final tailPt = Offset(c.dx + rOuter * math.sin(radFrom), c.dy - rOuter * math.cos(radFrom));
+    final tipPt = Offset(c.dx + rOuter * math.sin(radTo), c.dy - rOuter * math.cos(radTo));
+
+    final linePaint = Paint()
+      ..color = accentColor
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+
+    final tailEdge = Offset(c.dx + 19 * math.sin(radFrom), c.dy - 19 * math.cos(radFrom));
+    final tipEdge = Offset(c.dx + 19 * math.sin(radTo), c.dy - 19 * math.cos(radTo));
+
+    canvas.drawLine(tailPt, tailEdge, linePaint);
+    canvas.drawLine(tipEdge, tipPt, linePaint);
+
+    // Tail dot
+    canvas.drawCircle(tailPt, 3.0, Paint()..color = accentColor);
+
+    // Arrowhead at tipPt
+    final headLen = 6.5;
+    final wing1 = Offset(
+      tipPt.dx - headLen * math.sin(radTo - 0.45),
+      tipPt.dy + headLen * math.cos(radTo - 0.45),
+    );
+    final wing2 = Offset(
+      tipPt.dx - headLen * math.sin(radTo + 0.45),
+      tipPt.dy + headLen * math.cos(radTo + 0.45),
+    );
+    final headPath = Path()
+      ..moveTo(tipPt.dx, tipPt.dy)
+      ..lineTo(wing1.dx, wing1.dy)
+      ..lineTo(wing2.dx, wing2.dy)
+      ..close();
+    canvas.drawPath(headPath, Paint()..color = arrowColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WindCompassPainter oldDelegate) =>
+      oldDelegate.deg != deg || oldDelegate.accentColor != accentColor;
 }

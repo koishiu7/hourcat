@@ -10,7 +10,6 @@ import '../logic/lunar.dart';
 import '../logic/i18n.dart';
 import '../logic/expense.dart';
 import '../logic/expense_jql.dart';
-import 'annual_expense_page.dart';
 import '../logic/task.dart';
 import '../widgets/endfield_widgets.dart';
 import '../widgets/expense_category_badge.dart';
@@ -55,6 +54,15 @@ class _RecordsPageState extends State<RecordsPage> {
     final pal = EndShiftColors.of(context);
     final tr = S.of(context);
     final c = widget.controller;
+    if (c.pendingExpenseCategory != null || c.pendingExpenseJql != null) {
+      final pCat = c.pendingExpenseCategory;
+      final pJql = c.pendingExpenseJql;
+      c.clearPendingExpenseFilter();
+      _showAllExpenses = true;
+      _selectedCategories.clear();
+      if (pCat != null) _selectedCategories.add(pCat);
+      if (pJql != null) _jqlCtrl.text = pJql;
+    }
     final subTab = c.recordsSubTab;
     final month = c.state.month;
     final monthRecords = c.records.where((r) => r.date.startsWith(month)).toList()
@@ -252,28 +260,7 @@ class _RecordsPageState extends State<RecordsPage> {
                           icon: Icons.insights_sharp,
                           style: EfActionStyle.secondary,
                           height: 36,
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => AnnualExpensePage(
-                                controller: c,
-                                onSelectCategory: (cat) {
-                                  setState(() {
-                                    _showAllExpenses = true;
-                                    _selectedCategories
-                                      ..clear()
-                                      ..add(cat);
-                                  });
-                                },
-                                onApplyJql: (q) {
-                                  setState(() {
-                                    _showAllExpenses = true;
-                                    _selectedCategories.clear();
-                                    _jqlCtrl.text = q;
-                                  });
-                                },
-                              ),
-                            ),
-                          ),
+                          onTap: () => c.openSpendingInsights(),
                         ),
                       ),
                       const SizedBox(width: 6),

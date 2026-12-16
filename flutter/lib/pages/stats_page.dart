@@ -8,6 +8,7 @@ import '../logic/i18n.dart';
 import '../widgets/endfield_widgets.dart';
 import '../widgets/calendar_card.dart';
 import '../widgets/hours_chart_card.dart';
+import 'annual_expense_page.dart';
 
 class StatsPage extends StatefulWidget {
   final AppController controller;
@@ -42,32 +43,62 @@ class _StatsPageState extends State<StatsPage> {
           child: Column(
             children: [
               const EfTriStrip(height: 3),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: EfSectionHeader(title: tr.statsTitle),
-                        ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          width: 112,
-                          child: EfChamferButton(
-                            label: tr.dgDeductShortcut,
-                            icon: Icons.tune_sharp,
-                            style: EfActionStyle.secondary,
-                            height: 36,
-                            onTap: () => c.setTab(3),
-                          ),
-                        ),
-                      ],
+                    Expanded(
+                      child: EfSectionHeader(
+                        title: c.statsSubTab == 0
+                            ? tr.statsTitle
+                            : tr.t('Spending Insights', '账单收支报表', '帳單收支報表'),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    EfMonthNavigator(controller: c),
+                    const SizedBox(width: 8),
+                    if (c.statsSubTab == 0)
+                      SizedBox(
+                        width: 112,
+                        child: EfChamferButton(
+                          label: tr.dgDeductShortcut,
+                          icon: Icons.tune_sharp,
+                          style: EfActionStyle.secondary,
+                          height: 36,
+                          onTap: () => c.setTab(3),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: EfOptionGrid<int>(
+                  columns: 2,
+                  itemHeight: 36,
+                  selected: c.statsSubTab,
+                  options: [
+                    (0, tr.t('Payroll & Hours', '工时薪资', '工時薪資')),
+                    (1, tr.t('Spending Report', '账单报表', '帳單報表')),
+                  ],
+                  onSelected: (v) => c.setStatsSubTab(v),
+                ),
+              ),
+              if (c.statsSubTab == 1)
+                Expanded(
+                  child: AnnualExpensePage(
+                    controller: c,
+                    embedded: true,
+                    onSelectCategory: (cat) => c.openExpensesFiltered(category: cat),
+                    onApplyJql: (q) => c.openExpensesFiltered(jql: q),
+                  ),
+                )
+              else
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
+                    children: [
+                      EfMonthNavigator(controller: c),
                     const SizedBox(height: 12),
                     _buildPayAndDeductionPanel(pal, tr, c, summary),
                     const SizedBox(height: 12),

@@ -146,6 +146,12 @@ class Weather {
   final double? windGusts; // km/h
   final double? dewPoint; // °C
   final int? cloudCover; // %
+  final int? aqi; // US AQI (0-500)
+  final double? pm25; // µg/m³
+  final double? pm10; // µg/m³
+  final double? uvIndex; // current UV index
+  final double? uvIndexMax; // today peak UV
+  final double? solarRadiation; // W/m² shortwave radiation
   final DateTime updatedAt;
   final bool fromCache;
 
@@ -165,6 +171,12 @@ class Weather {
     this.windGusts,
     this.dewPoint,
     this.cloudCover,
+    this.aqi,
+    this.pm25,
+    this.pm10,
+    this.uvIndex,
+    this.uvIndexMax,
+    this.solarRadiation,
     required this.updatedAt,
     this.fromCache = false,
   });
@@ -198,6 +210,151 @@ class Weather {
     if (deg == null) return '—';
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     return dirs[((deg % 360) / 45).round() % 8];
+  }
+
+  /// Chinese 8-point wind direction (e.g. 东北风)
+  String get windDirZh {
+    final deg = windDirection;
+    if (deg == null) return '微风';
+    const dirs = ['北风', '东北风', '东风', '东南风', '南风', '西南风', '西风', '西北风'];
+    return dirs[((deg % 360) / 45).round() % 8];
+  }
+
+  /// Beaufort wind force level (0..12) from km/h
+  int get beaufortScale {
+    final kmh = wind ?? 0.0;
+    if (kmh < 1) return 0;
+    if (kmh < 6) return 1;
+    if (kmh < 12) return 2;
+    if (kmh < 20) return 3;
+    if (kmh < 29) return 4;
+    if (kmh < 39) return 5;
+    if (kmh < 50) return 6;
+    if (kmh < 62) return 7;
+    if (kmh < 75) return 8;
+    if (kmh < 89) return 9;
+    if (kmh < 103) return 10;
+    if (kmh < 118) return 11;
+    return 12;
+  }
+
+  String get beaufortDescZh {
+    final lv = beaufortScale;
+    final dir = windDirZh;
+    if (lv == 0) return '无风，烟直上';
+    if (lv <= 2) return '$dir，体感微风拂面';
+    if (lv == 3) return '$dir，树叶微动';
+    if (lv == 4) return '$dir，尘土与纸片吹起';
+    if (lv == 5) return '$dir，小树摇摆';
+    if (lv == 6) return '$dir，举伞困难';
+    return '$dir，大风注意安全';
+  }
+
+  String get beaufortDescEn {
+    final lv = beaufortScale;
+    final dir = windCompass;
+    if (lv == 0) return 'Calm';
+    if (lv <= 2) return '$dir · Light breeze';
+    if (lv == 3) return '$dir · Gentle breeze';
+    if (lv == 4) return '$dir · Moderate breeze';
+    if (lv == 5) return '$dir · Fresh breeze';
+    if (lv == 6) return '$dir · Strong breeze';
+    return '$dir · High wind alert';
+  }
+
+  /// AQI Level & Advice (US AQI 0-500)
+  String get aqiLevelZh {
+    final v = aqi;
+    if (v == null) return '—';
+    if (v <= 50) return '优';
+    if (v <= 100) return '良';
+    if (v <= 150) return '轻度';
+    if (v <= 200) return '中度';
+    if (v <= 300) return '重度';
+    return '严重';
+  }
+
+  String get aqiLevelEn {
+    final v = aqi;
+    if (v == null) return 'N/A';
+    if (v <= 50) return 'Good';
+    if (v <= 100) return 'Moderate';
+    if (v <= 150) return 'Sensitive';
+    if (v <= 200) return 'Unhealthy';
+    if (v <= 300) return 'Very Poor';
+    return 'Hazardous';
+  }
+
+  String get aqiAdviceZh {
+    final v = aqi;
+    if (v == null) return '暂无空气监测数据';
+    if (v <= 50) return '健康人群无需防护';
+    if (v <= 100) return '空气良好，适宜户外活动';
+    if (v <= 150) return '敏感人群减少长时间外出';
+    if (v <= 200) return '建议佩戴防护口罩出行';
+    return '尽量避免户外剧烈活动';
+  }
+
+  String get aqiAdviceEn {
+    final v = aqi;
+    if (v == null) return 'Awaiting AQI telemetry';
+    if (v <= 50) return 'Clean air, no mask needed';
+    if (v <= 100) return 'Acceptable air quality';
+    if (v <= 150) return 'Sensitive groups limit outdoor time';
+    if (v <= 200) return 'Mask recommended outdoors';
+    return 'Avoid prolonged outdoor exposure';
+  }
+
+  /// UV Index Level & Advice
+  String get uvLevelZh {
+    final v = uvIndex;
+    if (v == null) return '—';
+    if (v < 2.0) return '最弱';
+    if (v < 5.0) return '弱';
+    if (v < 7.0) return '中等';
+    if (v < 10.0) return '强';
+    return '极强';
+  }
+
+  String get uvLevelEn {
+    final v = uvIndex;
+    if (v == null) return 'N/A';
+    if (v < 2.0) return 'Low';
+    if (v < 5.0) return 'Moderate';
+    if (v < 7.0) return 'High';
+    if (v < 10.0) return 'Very High';
+    return 'Extreme';
+  }
+
+  String get uvAdviceZh {
+    final v = uvIndex;
+    if (v == null) return '暂无紫外线监测数据';
+    if (v < 2.0) return '几乎无晒伤风险';
+    if (v < 5.0) return '外出建议涂抹 SPF15+';
+    if (v < 7.0) return '建议佩戴墨镜与防晒帽';
+    if (v < 10.0) return '避免正午长时间暴晒';
+    return '紫外线极强，务必全面防晒';
+  }
+
+  String get uvAdviceEn {
+    final v = uvIndex;
+    if (v == null) return 'Awaiting UV telemetry';
+    if (v < 2.0) return 'Minimal sunburn risk';
+    if (v < 5.0) return 'SPF 15+ sunscreen advised';
+    if (v < 7.0) return 'Hat & sunglasses advised';
+    if (v < 10.0) return 'Avoid midday direct sun';
+    return 'Extreme UV · full protection';
+  }
+
+  /// Solar irradiance level (W/m²)
+  String solarLevel({required bool en}) {
+    final r = solarRadiation;
+    if (r == null) return en ? '—' : '—';
+    if (r < 20) return en ? 'Dark/Night' : '微弱/夜间';
+    if (r < 200) return en ? 'Soft' : '柔和光照';
+    if (r < 500) return en ? 'Moderate' : '中等光照';
+    if (r < 800) return en ? 'Bright' : '强光照';
+    return en ? 'Intense' : '极强日照';
   }
 
   /// Moon phase illumination fraction & index (0..7) calculated astronomically
@@ -237,7 +394,16 @@ class Weather {
     return '天气舒爽，祝今天顺顺利利、准点收工';
   }
 
-  Weather copyWith({bool? fromCache}) => Weather(
+  Weather copyWith({
+    bool? fromCache,
+    int? aqi,
+    double? pm25,
+    double? pm10,
+    double? uvIndex,
+    double? uvIndexMax,
+    double? solarRadiation,
+  }) =>
+      Weather(
         temp: temp,
         feels: feels,
         humidity: humidity,
@@ -253,6 +419,12 @@ class Weather {
         windGusts: windGusts,
         dewPoint: dewPoint,
         cloudCover: cloudCover,
+        aqi: aqi ?? this.aqi,
+        pm25: pm25 ?? this.pm25,
+        pm10: pm10 ?? this.pm10,
+        uvIndex: uvIndex ?? this.uvIndex,
+        uvIndexMax: uvIndexMax ?? this.uvIndexMax,
+        solarRadiation: solarRadiation ?? this.solarRadiation,
         updatedAt: updatedAt,
         fromCache: fromCache ?? this.fromCache,
       );
@@ -273,6 +445,12 @@ class Weather {
         if (windGusts != null) 'windGusts': windGusts,
         if (dewPoint != null) 'dewPoint': dewPoint,
         if (cloudCover != null) 'cloudCover': cloudCover,
+        if (aqi != null) 'aqi': aqi,
+        if (pm25 != null) 'pm25': pm25,
+        if (pm10 != null) 'pm10': pm10,
+        if (uvIndex != null) 'uvIndex': uvIndex,
+        if (uvIndexMax != null) 'uvIndexMax': uvIndexMax,
+        if (solarRadiation != null) 'solarRadiation': solarRadiation,
         'updatedAt': updatedAt.toIso8601String(),
       };
 
@@ -299,6 +477,12 @@ class Weather {
       windGusts: (json['windGusts'] as num?)?.toDouble(),
       dewPoint: (json['dewPoint'] as num?)?.toDouble(),
       cloudCover: (json['cloudCover'] as num?)?.round(),
+      aqi: (json['aqi'] as num?)?.round(),
+      pm25: (json['pm25'] as num?)?.toDouble(),
+      pm10: (json['pm10'] as num?)?.toDouble(),
+      uvIndex: (json['uvIndex'] as num?)?.toDouble(),
+      uvIndexMax: (json['uvIndexMax'] as num?)?.toDouble(),
+      solarRadiation: (json['solarRadiation'] as num?)?.toDouble(),
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
       fromCache: true,
@@ -444,6 +628,17 @@ class Weather {
       cloudCover: cur['cloud_cover'] is num
           ? (cur['cloud_cover'] as num).round()
           : null,
+      uvIndex: cur['uv_index'] is num
+          ? (cur['uv_index'] as num).toDouble()
+          : null,
+      uvIndexMax: (daily?['uv_index_max'] is List &&
+              (daily!['uv_index_max'] as List).isNotEmpty &&
+              (daily['uv_index_max'] as List).first is num)
+          ? ((daily['uv_index_max'] as List).first as num).toDouble()
+          : null,
+      solarRadiation: cur['shortwave_radiation'] is num
+          ? (cur['shortwave_radiation'] as num).toDouble()
+          : null,
       updatedAt: refNow,
       fromCache: false,
     );
@@ -529,25 +724,56 @@ CityInfo cityCoords(String name) {
   return cities.first;
 }
 
-/// 获取实况 + 24H 逐小时 + 未来 7 天 + 气压/能见度/风向/天文日出日落
+/// 获取实况 + 24H 逐小时 + 未来 7 天 + 紫外线/光照 + 空气质量 AQI/PM2.5/PM10
 Future<Weather> fetchWeatherByCity(CityInfo c) async {
   final url =
       'https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}'
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover'
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover,uv_index,shortwave_radiation'
       '&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,visibility,dew_point_2m'
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,daylight_duration,wind_speed_10m_max'
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,daylight_duration,wind_speed_10m_max,uv_index_max'
       '&forecast_days=7&timezone=auto';
+  final aqiUrl =
+      'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${c.lat}&longitude=${c.lon}'
+      '&current=us_aqi,pm2_5,pm10,uv_index&timezone=auto';
+
   Object? lastErr;
   for (var attempt = 0; attempt < 2; attempt++) {
     try {
-      final resp = await http
+      final weatherFut = http
           .get(Uri.parse(url), headers: const {'Accept': 'application/json'})
           .timeout(const Duration(seconds: 12));
+      final aqiFut = http
+          .get(Uri.parse(aqiUrl), headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 8))
+          .then<http.Response?>((r) => r)
+          .catchError((_) => null);
+
+      final resp = await weatherFut;
       if (resp.statusCode != 200) {
         throw Exception('http ${resp.statusCode}');
       }
       final json = jsonDecode(resp.body) as Map<String, dynamic>;
-      return Weather.fromOpenMeteoJson(json, c.name);
+      var weather = Weather.fromOpenMeteoJson(json, c.name);
+
+      final aqiResp = await aqiFut;
+      if (aqiResp != null && aqiResp.statusCode == 200) {
+        try {
+          final aqiJson = jsonDecode(aqiResp.body) as Map<String, dynamic>;
+          final aCur = aqiJson['current'] as Map<String, dynamic>?;
+          if (aCur != null) {
+            weather = weather.copyWith(
+              aqi: aCur['us_aqi'] is num ? (aCur['us_aqi'] as num).round() : null,
+              pm25: aCur['pm2_5'] is num ? (aCur['pm2_5'] as num).toDouble() : null,
+              pm10: aCur['pm10'] is num ? (aCur['pm10'] as num).toDouble() : null,
+              uvIndex: weather.uvIndex ??
+                  (aCur['uv_index'] is num ? (aCur['uv_index'] as num).toDouble() : null),
+            );
+          }
+        } catch (_) {
+          // Ignore non-critical AQI parse error
+        }
+      }
+      return weather;
     } catch (e) {
       lastErr = e;
       if (attempt == 0) {

@@ -51,6 +51,9 @@ class AppController extends ChangeNotifier {
 
   int tabIndex = 0;
   int recordsSubTab = 0; // 0 = Shifts, 1 = Tasks, 2 = Expenses
+  int statsSubTab = 0; // 0 = Payroll & Hours, 1 = Spending Insights
+  ExpenseCategory? pendingExpenseCategory;
+  String? pendingExpenseJql;
   String themeVariant = 'standard'; // standard / nightshift / redline
   String mascotMode = 'endfield'; // endfield / minimal
   String langMode = 'en'; // en (default) / zh / zh_TW
@@ -190,6 +193,32 @@ class AppController extends ChangeNotifier {
   void setRecordsSubTab(int subTab) {
     recordsSubTab = subTab;
     notifyListeners();
+  }
+
+  void setStatsSubTab(int index) {
+    statsSubTab = index.clamp(0, 1);
+    notifyListeners();
+  }
+
+  /// 直接切入主底栏「统计 → 账单报表」大屏（不再弹出返回页）
+  void openSpendingInsights() {
+    statsSubTab = 1;
+    tabIndex = 2;
+    notifyListeners();
+  }
+
+  /// 从账单报表点击分类/商户，无缝切回「记录 → 开支」并应用筛选
+  void openExpensesFiltered({ExpenseCategory? category, String? jql}) {
+    pendingExpenseCategory = category;
+    pendingExpenseJql = jql;
+    recordsSubTab = 2;
+    tabIndex = 1;
+    notifyListeners();
+  }
+
+  void clearPendingExpenseFilter() {
+    pendingExpenseCategory = null;
+    pendingExpenseJql = null;
   }
 
   void openRecordsSubTab(int subTab) {
