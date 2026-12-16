@@ -1,4 +1,4 @@
-/// 工时娘 · 英文哲学名言（随机轮换）
+/// EndShift v3.2 · Philosopher Aphorisms (English / Original Language Only)
 library;
 
 import 'dart:math';
@@ -6,28 +6,78 @@ import 'dart:math';
 class Quote {
   final String text;
   final String author;
-  const Quote(this.text, this.author);
+  final String? source;
+  const Quote(this.text, this.author, {this.source});
 }
 
 const List<Quote> quotes = [
-  Quote('The unexamined life is not worth living.', 'Socrates'),
-  Quote('We are what we repeatedly do. Excellence, then, is not an act, but a habit.', 'Aristotle'),
-  Quote('The only thing I know is that I know nothing.', 'Socrates'),
-  Quote('To be is to be perceived.', 'George Berkeley'),
-  Quote('No entity without identity.', 'Willard Van Orman Quine'),
-  Quote('Existence precedes essence.', 'Jean-Paul Sartre'),
-  Quote('I think, therefore I am.', 'René Descartes'),
-  Quote('The limits of my language mean the limits of my world.', 'Ludwig Wittgenstein'),
-  Quote('God is that than which nothing greater can be conceived.', 'Anselm'),
-  Quote('To be happy, live in the present.', 'Aristotle'),
-  Quote('Happiness is the highest good.', 'Aristotle'),
-  Quote('The mind is furnished with ideas by experience alone.', 'John Locke'),
-  Quote('Man is the measure of all things.', 'Protagoras'),
-  Quote('Courage is the first of human qualities.', 'Aristotle'),
-  Quote('The unexamined work is not worth doing.', 'Socrates'),
-  Quote('Time is the moving image of eternity.', 'Plato'),
-  Quote('Virtue is sufficient for happiness.', 'Aquinas'),
-  Quote('Nothing exists except atoms and empty space.', 'Democritus'),
+  Quote(
+    'The limits of my language mean the limits of my world.',
+    'Ludwig Wittgenstein',
+    source: 'Tractatus 5.6',
+  ),
+  Quote(
+    'Reason is, and ought only to be, the slave of the passions.',
+    'David Hume',
+    source: 'Treatise of Human Nature',
+  ),
+  Quote(
+    'Life can only be understood backwards; but it must be lived forwards.',
+    'Søren Kierkegaard',
+    source: 'Journals IV A 164',
+  ),
+  Quote(
+    'All things excellent are as difficult as they are rare.',
+    'Baruch Spinoza',
+    source: 'Ethics V, Prop. 42',
+  ),
+  Quote(
+    'Cogito, ergo sum.',
+    'René Descartes',
+    source: 'Principia Philosophiae',
+  ),
+  Quote(
+    'Nothing takes place without sufficient reason.',
+    'Gottfried Wilhelm Leibniz',
+    source: 'Monadology §32',
+  ),
+  Quote(
+    'The owl of Minerva spreads its wings only with the falling of the dusk.',
+    'G. W. F. Hegel',
+    source: 'Philosophy of Right',
+  ),
+  Quote(
+    'He who has a why to live for can bear almost any how.',
+    'Friedrich Nietzsche',
+    source: 'Twilight of the Idols',
+  ),
+  Quote(
+    'Never ask for the meaning of a word in isolation, but only in the context of a proposition.',
+    'Gottlob Frege',
+    source: 'Die Grundlagen der Arithmetik',
+  ),
+  Quote(
+    'Zu den Sachen selbst! — Back to the things themselves.',
+    'Edmund Husserl',
+    source: 'Logical Investigations',
+  ),
+  Quote(
+    'Other worlds are other things of the same sort as our world.',
+    'David Lewis',
+    source: 'On the Plurality of Worlds',
+  ),
+  Quote(
+    'The whole problem with the world is that fools and fanatics are always so certain of themselves, and wiser people so full of doubts.',
+    'Bertrand Russell',
+  ),
+  Quote(
+    'To one who has faith, no explanation is necessary. To one without faith, no explanation is possible.',
+    'Thomas Aquinas',
+  ),
+  Quote(
+    'Πάντα ῥεῖ — You cannot step into the same river twice.',
+    'Heraclitus',
+  ),
 ];
 
 Quote randomQuote([Random? rng]) {
@@ -37,6 +87,7 @@ Quote randomQuote([Random? rng]) {
 
 Quote randomQuoteExcluding(Quote exclude, [Random? rng]) {
   final r = rng ?? Random();
+  if (quotes.length <= 1) return quotes.first;
   Quote q;
   do {
     q = quotes[r.nextInt(quotes.length)];

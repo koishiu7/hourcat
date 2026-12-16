@@ -1,8 +1,10 @@
-/// 工时娘 · 天气服务（Open-Meteo 免费接口，无需 API Key）
-/// v2.1 升级：支持未来 5 天预报、降水概率、通勤建议、本地缓存、10 秒超时保护及在线城市搜索。
+/// EndShift v3.2 · Embedded System-Grade Weather Service (Open-Meteo Free API)
+/// Supports 24H hourly forecast, 7-day daily forecast, humidity/dew point,
+/// visibility, sea-level pressure, wind direction/gusts, and solar/lunar astronomy.
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:http/http.dart' as http;
 
 class CityInfo {
@@ -30,12 +32,60 @@ class CityInfo {
   }
 }
 
+class HourlyForecast {
+  final String timeIso; // YYYY-MM-DDTHH:MM
+  final double temp;
+  final int code;
+  final int precipProb;
+  final double wind;
+
+  const HourlyForecast({
+    required this.timeIso,
+    required this.temp,
+    required this.code,
+    required this.precipProb,
+    this.wind = 0,
+  });
+
+  String get hourLabel {
+    final idx = timeIso.indexOf('T');
+    if (idx >= 0 && timeIso.length >= idx + 6) {
+      return timeIso.substring(idx + 1, idx + 6);
+    }
+    return timeIso;
+  }
+
+  String get iconKey => weatherCodeIconKey(code);
+
+  Map<String, dynamic> toJson() => {
+        'timeIso': timeIso,
+        'temp': temp,
+        'code': code,
+        'precipProb': precipProb,
+        'wind': wind,
+      };
+
+  factory HourlyForecast.fromJson(Map<String, dynamic> json) {
+    return HourlyForecast(
+      timeIso: json['timeIso'] as String? ?? '',
+      temp: (json['temp'] as num?)?.toDouble() ?? 0,
+      code: (json['code'] as num?)?.round() ?? 0,
+      precipProb: (json['precipProb'] as num?)?.round() ?? 0,
+      wind: (json['wind'] as num?)?.toDouble() ?? 0,
+    );
+  }
+}
+
 class DailyForecast {
   final String date; // YYYY-MM-DD
   final double tempMax;
   final double tempMin;
   final int code;
   final int precipProb;
+  final String? sunrise; // HH:MM
+  final String? sunset; // HH:MM
+  final double? daylightSeconds;
+  final double? windMax;
 
   const DailyForecast({
     required this.date,
@@ -43,10 +93,15 @@ class DailyForecast {
     required this.tempMin,
     required this.code,
     required this.precipProb,
+    this.sunrise,
+    this.sunset,
+    this.daylightSeconds,
+    this.windMax,
   });
 
   String get desc => weatherCodeName(code);
   String get iconKey => weatherCodeIconKey(code);
+  double get tempRange => (tempMax - tempMin).abs();
 
   Map<String, dynamic> toJson() => {
         'date': date,
@@ -54,6 +109,10 @@ class DailyForecast {
         'tempMin': tempMin,
         'code': code,
         'precipProb': precipProb,
+        if (sunrise != null) 'sunrise': sunrise,
+        if (sunset != null) 'sunset': sunset,
+        if (daylightSeconds != null) 'daylightSeconds': daylightSeconds,
+        if (windMax != null) 'windMax': windMax,
       };
 
   factory DailyForecast.fromJson(Map<String, dynamic> json) {
@@ -63,6 +122,10 @@ class DailyForecast {
       tempMin: (json['tempMin'] as num?)?.toDouble() ?? 0,
       code: (json['code'] as num?)?.round() ?? 0,
       precipProb: (json['precipProb'] as num?)?.round() ?? 0,
+      sunrise: json['sunrise'] as String?,
+      sunset: json['sunset'] as String?,
+      daylightSeconds: (json['daylightSeconds'] as num?)?.toDouble(),
+      windMax: (json['windMax'] as num?)?.toDouble(),
     );
   }
 }
@@ -76,6 +139,13 @@ class Weather {
   final String city;
   final bool isDay;
   final List<DailyForecast> daily;
+  final List<HourlyForecast> hourly;
+  final double? pressureMsl; // hPa
+  final double? visibilityKm; // km
+  final int? windDirection; // degrees 0-359
+  final double? windGusts; // km/h
+  final double? dewPoint; // °C
+  final int? cloudCover; // %
   final DateTime updatedAt;
   final bool fromCache;
 
@@ -88,6 +158,13 @@ class Weather {
     required this.city,
     this.isDay = true,
     this.daily = const [],
+    this.hourly = const [],
+    this.pressureMsl,
+    this.visibilityKm,
+    this.windDirection,
+    this.windGusts,
+    this.dewPoint,
+    this.cloudCover,
     required this.updatedAt,
     this.fromCache = false,
   });
@@ -99,6 +176,42 @@ class Weather {
   double? get todayMax => todayForecast?.tempMax;
   double? get todayMin => todayForecast?.tempMin;
   int? get todayPrecipProb => todayForecast?.precipProb;
+
+  double? get todayTempRange {
+    if (todayMax == null || todayMin == null) return null;
+    return (todayMax! - todayMin!).abs();
+  }
+
+  /// Magnus-formula fallback dew point when API omits dew_point_2m
+  double get effectiveDewPoint {
+    if (dewPoint != null) return dewPoint!;
+    final rh = humidity.clamp(1, 100) / 100.0;
+    const a = 17.27;
+    const b = 237.7;
+    final gamma = (a * temp) / (b + temp) + math.log(rh);
+    return (b * gamma) / (a - gamma);
+  }
+
+  /// Compass direction abbreviation (N, NE, E, SE, S, SW, W, NW)
+  String get windCompass {
+    final deg = windDirection;
+    if (deg == null) return '—';
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    return dirs[((deg % 360) / 45).round() % 8];
+  }
+
+  /// Moon phase illumination fraction & index (0..7) calculated astronomically
+  static (int phaseIndex, int illumPct) moonPhaseFor(DateTime dt) {
+    // Known new moon reference: 2000-01-06 18:14 UTC
+    final ref = DateTime.utc(2000, 1, 6, 18, 14);
+    const synodicMonth = 29.53058867;
+    final days = dt.toUtc().difference(ref).inSeconds / 86400.0;
+    final age = ((days % synodicMonth) + synodicMonth) % synodicMonth;
+    final frac = age / synodicMonth;
+    final idx = (frac * 8).round() % 8;
+    final illum = ((1 - math.cos(2 * math.pi * frac)) / 2 * 100).round();
+    return (idx, illum);
+  }
 
   /// 通勤穿衣与带伞小贴士
   String get commuteTip {
@@ -133,6 +246,13 @@ class Weather {
         city: city,
         isDay: isDay,
         daily: daily,
+        hourly: hourly,
+        pressureMsl: pressureMsl,
+        visibilityKm: visibilityKm,
+        windDirection: windDirection,
+        windGusts: windGusts,
+        dewPoint: dewPoint,
+        cloudCover: cloudCover,
         updatedAt: updatedAt,
         fromCache: fromCache ?? this.fromCache,
       );
@@ -146,6 +266,13 @@ class Weather {
         'city': city,
         'isDay': isDay,
         'daily': daily.map((d) => d.toJson()).toList(),
+        'hourly': hourly.map((h) => h.toJson()).toList(),
+        if (pressureMsl != null) 'pressureMsl': pressureMsl,
+        if (visibilityKm != null) 'visibilityKm': visibilityKm,
+        if (windDirection != null) 'windDirection': windDirection,
+        if (windGusts != null) 'windGusts': windGusts,
+        if (dewPoint != null) 'dewPoint': dewPoint,
+        if (cloudCover != null) 'cloudCover': cloudCover,
         'updatedAt': updatedAt.toIso8601String(),
       };
 
@@ -162,13 +289,33 @@ class Weather {
           .whereType<Map<String, dynamic>>()
           .map(DailyForecast.fromJson)
           .toList(),
+      hourly: (json['hourly'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(HourlyForecast.fromJson)
+          .toList(),
+      pressureMsl: (json['pressureMsl'] as num?)?.toDouble(),
+      visibilityKm: (json['visibilityKm'] as num?)?.toDouble(),
+      windDirection: (json['windDirection'] as num?)?.round(),
+      windGusts: (json['windGusts'] as num?)?.toDouble(),
+      dewPoint: (json['dewPoint'] as num?)?.toDouble(),
+      cloudCover: (json['cloudCover'] as num?)?.round(),
       updatedAt:
           DateTime.tryParse(json['updatedAt'] as String? ?? '') ?? DateTime.now(),
       fromCache: true,
     );
   }
 
-  /// 解析 Open-Meteo Forecast API 响应（纯函数，便于单测）
+  static String? _extractHHMM(Object? raw) {
+    if (raw == null) return null;
+    final s = raw.toString();
+    final idx = s.indexOf('T');
+    if (idx >= 0 && s.length >= idx + 6) {
+      return s.substring(idx + 1, idx + 6);
+    }
+    return null;
+  }
+
+  /// 解析 Open-Meteo Forecast API 响应（纯函数，完全向后兼容 5 日精简 JSON 单测）
   factory Weather.fromOpenMeteoJson(
     Map<String, dynamic> json,
     String cityName, {
@@ -176,6 +323,7 @@ class Weather {
   }) {
     final cur = json['current'] as Map<String, dynamic>?;
     if (cur == null) throw Exception('no current weather data');
+    final refNow = now ?? DateTime.now();
 
     final dailyList = <DailyForecast>[];
     final daily = json['daily'] as Map<String, dynamic>?;
@@ -186,6 +334,10 @@ class Weather {
       final codes = (daily['weather_code'] as List? ?? []).cast<Object?>();
       final probs =
           (daily['precipitation_probability_max'] as List? ?? []).cast<Object?>();
+      final sunrises = (daily['sunrise'] as List? ?? []).cast<Object?>();
+      final sunsets = (daily['sunset'] as List? ?? []).cast<Object?>();
+      final daylights = (daily['daylight_duration'] as List? ?? []).cast<Object?>();
+      final windMaxs = (daily['wind_speed_10m_max'] as List? ?? []).cast<Object?>();
 
       for (var i = 0; i < times.length; i++) {
         final date = times[i]?.toString() ?? '';
@@ -208,8 +360,62 @@ class Weather {
           tempMin: tmin,
           code: c,
           precipProb: prob,
+          sunrise: i < sunrises.length ? _extractHHMM(sunrises[i]) : null,
+          sunset: i < sunsets.length ? _extractHHMM(sunsets[i]) : null,
+          daylightSeconds: i < daylights.length && daylights[i] is num
+              ? (daylights[i] as num).toDouble()
+              : null,
+          windMax: i < windMaxs.length && windMaxs[i] is num
+              ? (windMaxs[i] as num).toDouble()
+              : null,
         ));
       }
+    }
+
+    // Parse 24H hourly slice starting from current hour
+    final hourlyList = <HourlyForecast>[];
+    double? visKm;
+    double? dewPt;
+    final hourly = json['hourly'] as Map<String, dynamic>?;
+    if (hourly != null) {
+      final hTimes = (hourly['time'] as List? ?? []).cast<Object?>();
+      final hTemps = (hourly['temperature_2m'] as List? ?? []).cast<Object?>();
+      final hCodes = (hourly['weather_code'] as List? ?? []).cast<Object?>();
+      final hProbs = (hourly['precipitation_probability'] as List? ?? []).cast<Object?>();
+      final hWinds = (hourly['wind_speed_10m'] as List? ?? []).cast<Object?>();
+      final hVis = (hourly['visibility'] as List? ?? []).cast<Object?>();
+      final hDew = (hourly['dew_point_2m'] as List? ?? []).cast<Object?>();
+
+      final curTimeStr = (cur['time'] as String?) ?? '';
+      final curHourPrefix = curTimeStr.length >= 13 ? curTimeStr.substring(0, 13) : '';
+      int startIdx = 0;
+      if (curHourPrefix.isNotEmpty) {
+        final found = hTimes.indexWhere((t) => (t?.toString() ?? '').startsWith(curHourPrefix));
+        if (found >= 0) startIdx = found;
+      }
+
+      if (startIdx < hVis.length && hVis[startIdx] is num) {
+        visKm = (hVis[startIdx] as num).toDouble() / 1000.0;
+      }
+      if (startIdx < hDew.length && hDew[startIdx] is num) {
+        dewPt = (hDew[startIdx] as num).toDouble();
+      }
+
+      for (var i = startIdx; i < hTimes.length && hourlyList.length < 24; i++) {
+        final tIso = hTimes[i]?.toString() ?? '';
+        if (tIso.isEmpty) continue;
+        hourlyList.add(HourlyForecast(
+          timeIso: tIso,
+          temp: i < hTemps.length && hTemps[i] is num ? (hTemps[i] as num).toDouble() : 0.0,
+          code: i < hCodes.length && hCodes[i] is num ? (hCodes[i] as num).round() : 0,
+          precipProb: i < hProbs.length && hProbs[i] is num ? (hProbs[i] as num).round() : 0,
+          wind: i < hWinds.length && hWinds[i] is num ? (hWinds[i] as num).toDouble() : 0.0,
+        ));
+      }
+    }
+
+    if (cur['visibility'] is num) {
+      visKm = (cur['visibility'] as num).toDouble() / 1000.0;
     }
 
     return Weather(
@@ -223,7 +429,22 @@ class Weather {
       city: cityName,
       isDay: cur['is_day'] == null ? true : (cur['is_day'] as num).round() == 1,
       daily: dailyList,
-      updatedAt: now ?? DateTime.now(),
+      hourly: hourlyList,
+      pressureMsl: cur['pressure_msl'] is num
+          ? (cur['pressure_msl'] as num).toDouble()
+          : null,
+      visibilityKm: visKm,
+      windDirection: cur['wind_direction_10m'] is num
+          ? (cur['wind_direction_10m'] as num).round()
+          : null,
+      windGusts: cur['wind_gusts_10m'] is num
+          ? (cur['wind_gusts_10m'] as num).toDouble()
+          : null,
+      dewPoint: dewPt,
+      cloudCover: cur['cloud_cover'] is num
+          ? (cur['cloud_cover'] as num).round()
+          : null,
+      updatedAt: refNow,
       fromCache: false,
     );
   }
@@ -300,13 +521,14 @@ CityInfo cityCoords(String name) {
   return cities.first;
 }
 
-/// 获取实况 + 未来 5 天天气预报（含自动重试一次，提升移动网络稳定性）
+/// 获取实况 + 24H 逐小时 + 未来 7 天 + 气压/能见度/风向/天文日出日落
 Future<Weather> fetchWeatherByCity(CityInfo c) async {
   final url =
       'https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}'
-      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m'
-      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-      '&forecast_days=5&timezone=auto';
+      '&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,cloud_cover'
+      '&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m,visibility,dew_point_2m'
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,daylight_duration,wind_speed_10m_max'
+      '&forecast_days=7&timezone=auto';
   Object? lastErr;
   for (var attempt = 0; attempt < 2; attempt++) {
     try {

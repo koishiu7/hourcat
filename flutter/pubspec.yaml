@@ -1,8 +1,8 @@
 name: hourcat
-description: "EndShift · 终末地工业秩序感 × 清透玻璃双语工时终端"
+description: "EndShift · 终末地瑞士平面工业极简工时与薪资终端"
 publish_to: 'none'
 
-version: 3.1.0+4
+version: 3.2.0+5
 
 environment:
   sdk: ^3.14.0
@@ -28,3 +28,8 @@ flutter:
   assets:
     - assets/
     - assets/images/
+
+  fonts:
+    - family: Saira
+      fonts:
+        - asset: fonts/Saira.ttf

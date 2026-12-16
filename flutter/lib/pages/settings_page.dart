@@ -2,64 +2,88 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../app_controller.dart';
+import '../ef/marks.dart';
+import '../ef/widgets.dart';
 import '../logic/pay.dart';
 import '../logic/i18n.dart';
-import '../widgets/seaside_widgets.dart';
+import '../widgets/endfield_widgets.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   final AppController controller;
   const SettingsPage({super.key, required this.controller});
 
   @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  bool _deductionExpanded = false;
+  bool _shiftOtExpanded = false;
+  bool _webDavExpanded = false;
+
+  late final TextEditingController _davUrlCtrl;
+  late final TextEditingController _davUserCtrl;
+  late final TextEditingController _davPassCtrl;
+  late final TextEditingController _davPathCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    final cfg = widget.controller.webDavConfig;
+    _davUrlCtrl = TextEditingController(text: cfg.serverUrl);
+    _davUserCtrl = TextEditingController(text: cfg.username);
+    _davPassCtrl = TextEditingController(text: cfg.password);
+    _davPathCtrl = TextEditingController(text: cfg.remotePath);
+  }
+
+  @override
+  void dispose() {
+    _davUrlCtrl.dispose();
+    _davUserCtrl.dispose();
+    _davPassCtrl.dispose();
+    _davPathCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
+    final pal = EndShiftColors.of(context);
     final tr = S.of(context);
-    final c = controller;
+    final c = widget.controller;
     final s = c.settings;
     final d = s.deduction;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: GlassStageBackground(
+      backgroundColor: pal.paper,
+      body: EfStageBackground(
         child: SafeArea(
           bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 114),
+          child: Column(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'SYSTEM PREFERENCES',
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: p.inkSoft,
+              const EfTriStrip(height: 3),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                  children: [
+                    EfSectionHeader(
+                      en: 'SYSTEM PREFERENCES',
+                      title: tr.settingsTitle,
                     ),
-                  ),
-                  Text(
-                    tr.settingsTitle,
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                      color: p.ink,
-                    ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    _buildAppearanceCard(pal, tr, c),
+                    const SizedBox(height: 12),
+                    _buildDeductionCard(context, pal, tr, c, d),
+                    const SizedBox(height: 12),
+                    _buildSalaryCard(context, pal, tr, c, s),
+                    const SizedBox(height: 12),
+                    _buildShiftAndOtCard(context, pal, tr, c, s),
+                    const SizedBox(height: 12),
+                    _buildWebDavCard(context, pal, tr, c),
+                    const SizedBox(height: 12),
+                    _buildBackupAndAboutCard(context, pal, tr, c),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              _buildAppearanceCard(p, tr, c),
-              const SizedBox(height: 12),
-              _buildDongguanDeductionCard(context, p, tr, c, d),
-              const SizedBox(height: 12),
-              _buildSalaryCard(context, p, tr, c, s),
-              const SizedBox(height: 12),
-              _buildShiftCard(context, p, tr, c, s),
-              const SizedBox(height: 12),
-              _buildOvertimeCard(context, p, tr, c, s),
-              const SizedBox(height: 12),
-              _buildBackupAndAboutCard(context, p, tr, c),
             ],
           ),
         ),
@@ -67,86 +91,74 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  /// 外观、语言与立绘设置（中英双语 + 浅/深双主题 + 首页立绘切换）
-  Widget _buildAppearanceCard(GlassPalette p, S tr, AppController c) {
-    final langOptions = [
-      ('system', tr.langAuto),
-      ('zh', '中文'),
+  /// 外观、语言与佩丽卡立绘开关（唯一控制入口，移除旧经典夏日主题）
+  Widget _buildAppearanceCard(EndShiftColors pal, S tr, AppController c) {
+    const langOptions = [
       ('en', 'English'),
+      ('zh', '简体中文'),
+      ('zh_TW', '繁體中文'),
     ];
     final themeOptions = [
-      (ThemeMode.system, tr.themeAuto),
-      (ThemeMode.light, tr.themeLight),
-      (ThemeMode.dark, tr.themeDark),
-    ];
-    final mascotOptions = [
-      ('endfield', tr.mascotEndfield),
-      ('minimal', tr.mascotMinimal),
-      ('classic', tr.mascotClassic),
+      ('standard', tr.themeStandard),
+      ('nightshift', tr.themeNightshift),
+      ('redline', tr.themeRedline),
     ];
 
-    return GlassCard(
+    return EfBox(
+      showTopAccent: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(
-            title: tr.appearanceTitle,
-            code: 'APPEARANCE',
-            accent: p.secondary,
+          EfSectionHeader(en: 'APPEARANCE', title: tr.appearanceTitle),
+          const SizedBox(height: 12),
+          _fieldLabel(pal, '01 // ${tr.languageLabel}'),
+          const SizedBox(height: 6),
+          EfOptionGrid<String>(
+            columns: 3,
+            selected: c.langMode,
+            options: langOptions,
+            onSelected: c.setLangMode,
           ),
           const SizedBox(height: 12),
-          Text(
-            tr.languageLabel,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink),
-          ),
+          _fieldLabel(pal, '02 // ${tr.themeLabel}'),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final (code, label) in langOptions)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: c.langMode == code,
-                  onSelected: (_) => c.setLangMode(code),
-                ),
-            ],
+          EfOptionGrid<String>(
+            columns: 3,
+            selected: c.themeVariant,
+            options: themeOptions,
+            onSelected: c.setThemeVariant,
           ),
           const SizedBox(height: 12),
-          Text(
-            tr.themeLabel,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
+          Divider(height: 1, color: pal.rule),
+          const SizedBox(height: 10),
+          Row(
             children: [
-              for (final (mode, label) in themeOptions)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: c.themeMode == mode,
-                  onSelected: (_) => c.setThemeMode(mode),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.mascotLabel,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: pal.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr.mascotSub,
+                      style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                    ),
+                  ],
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            tr.mascotLabel,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              for (final (id, label) in mascotOptions)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: c.mascotMode == id,
-                  onSelected: (_) => c.setMascotMode(id),
-                ),
+              ),
+              const SizedBox(width: 8),
+              EfSwitch(
+                value: c.showHeroArt,
+                onChanged: c.setShowHeroArt,
+              ),
             ],
           ),
         ],
@@ -154,269 +166,288 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  /// 东莞五险一金与个税扣除设置卡
-  Widget _buildDongguanDeductionCard(
+  /// 一键折叠五险一金、个税、专项附加扣除、补贴与其他扣款（严格等宽网格）
+  Widget _buildDeductionCard(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
     DeductionSettings d,
   ) {
     const hfRates = [0.05, 0.07, 0.08, 0.10, 0.12];
-    final specialPresets = tr.en
-        ? [
-            ('Rent +1500', 1500.0),
-            ('Mortgage +1000', 1000.0),
-            ('Child +2000', 2000.0),
-            ('Elderly +3000', 3000.0),
-          ]
-        : [
-            ('租房 +1500', 1500.0),
-            ('房贷 +1000', 1000.0),
-            ('子女 +2000', 2000.0),
-            ('赡养 +3000', 3000.0),
-          ];
+    final regionOptions = [
+      ('dongguan', tr.t('Dongguan', '东莞标准', '東莞標準')),
+      ('general', tr.t('General', '通用标准', '通用標準')),
+      ('custom', tr.t('Custom', '自定义基数', '自訂基數')),
+    ];
+    final specialPresets = [
+      (1500.0, tr.t('Rent +1500', '租房 +1500', '租房 +1500')),
+      (1000.0, tr.t('Mortg +1000', '房贷 +1000', '房貸 +1000')),
+      (2000.0, tr.t('Child +2000', '子女 +2000', '子女 +2000')),
+      (3000.0, tr.t('Elder +3000', '赡养 +3000', '贍養 +3000')),
+    ];
 
-    return GlassCard(
+    final summaryLine = d.enabled
+        ? '${tr.baseModeLabel(d.baseMode)} · HF ${(d.housingFundRate * 100).round()}% · ${d.enableIncomeTax ? "IIT ON" : "IIT OFF"}'
+        : tr.t('Disabled (Gross pay only)', '已关闭（仅计算税前应发）', '已關閉（僅計算稅前應發）');
+
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(
-            title: tr.dgDeductTitle,
-            code: 'DG TAX',
-            accent: p.mintAccent,
-            trailing: Switch(
-              value: d.enabled,
-              activeTrackColor: p.mintAccent.withValues(alpha: 0.45),
-              thumbColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? p.mintAccent
-                    : p.inkSoft,
-              ),
-              onChanged: (v) => c.updateDeduction(d.copyWith(enabled: v)),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            tr.en
-                ? 'Built-in 2026 Dongguan floors/ceilings (Pension 5,521 / Medical 4,775 / Unemp & HF 2,300) + China 7-bracket IIT.'
-                : '内置 2026 年东莞现行基数上下限（养老 5,521 / 医保 4,775 / 失业与公积金 2,300 起）及 7 级累进个税。',
-            style: TextStyle(fontSize: 11, color: p.inkSoft, height: 1.45),
-          ),
-          if (d.enabled) ...[
-            const SizedBox(height: 12),
-            Text(
-              tr.en ? 'Contribution Base Mode' : '缴费基数模式',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: p.ink),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _deductionExpanded = !_deductionExpanded),
+            child: Row(
               children: [
-                for (final mode in ContributionBaseMode.values)
-                  ChoiceChip(
-                    label: Text(tr.baseModeLabel(mode)),
-                    selected: d.baseMode == mode,
-                    onSelected: (_) => c.updateDeduction(d.copyWith(baseMode: mode)),
+                Expanded(
+                  child: EfSectionHeader(
+                    en: 'SOCIAL & TAX',
+                    title: tr.dgDeductTitle,
                   ),
+                ),
+                EfSwitch(
+                  value: d.enabled,
+                  onChanged: (v) {
+                    c.updateDeduction(d.copyWith(enabled: v));
+                    if (v) setState(() => _deductionExpanded = true);
+                  },
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  _deductionExpanded
+                      ? Icons.keyboard_arrow_up_sharp
+                      : Icons.keyboard_arrow_down_sharp,
+                  color: pal.ink2,
+                  size: 20,
+                ),
               ],
             ),
-            const SizedBox(height: 4),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            summaryLine,
+            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.4),
+          ),
+          if (_deductionExpanded && d.enabled) ...[
+            const SizedBox(height: 12),
+            _fieldLabel(pal, '01 // ${tr.t('REGION PRESET', '城市/地区预设', '城市/地區預設')}'),
+            const SizedBox(height: 6),
+            EfOptionGrid<String>(
+              columns: 3,
+              selected: c.regionPreset,
+              options: regionOptions,
+              onSelected: c.setRegionPreset,
+            ),
+            const SizedBox(height: 6),
             Text(
               tr.baseModeDesc(d.baseMode),
-              style: TextStyle(fontSize: 11, color: p.inkSoft),
+              style: TextStyle(fontSize: 11, color: pal.ink2),
             ),
-            Divider(height: 20, color: p.divider),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: pal.rule),
+            const SizedBox(height: 10),
             _switchRow(
-              p,
-              tr.en
-                  ? 'Social Insurance (Pension 8% + Med + Unemp 0.2%)'
-                  : '东莞社保（养老 8% + 医疗 + 失业 0.2%）',
+              pal,
+              tr.t('Social Insurance (Pension 8% + Med + Unemp 0.2%)',
+                  '社保缴纳（养老 8% + 医疗 + 失业 0.2%）',
+                  '社保繳納（養老 8% + 醫療 + 失業 0.2%）'),
               d.enableSocialInsurance,
               (v) => c.updateDeduction(d.copyWith(enableSocialInsurance: v)),
             ),
             if (d.enableSocialInsurance) ...[
+              const SizedBox(height: 8),
+              _fieldLabel(pal, tr.t('MEDICAL PLAN', '医保类型', '醫保類型')),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(tr.en ? 'Medical Plan:' : '医保类型：',
-                      style: TextStyle(fontSize: 12, color: p.inkSoft)),
+              EfOptionGrid<DongguanMedicalPlan>(
+                columns: 2,
+                selected: d.medicalPlan,
+                options: [
                   for (final plan in DongguanMedicalPlan.values)
-                    ChoiceChip(
-                      label: Text(tr.medicalPlanLabel(plan)),
-                      selected: d.medicalPlan == plan,
-                      onSelected: (_) => c.updateDeduction(d.copyWith(medicalPlan: plan)),
-                    ),
+                    (plan, tr.medicalPlanLabel(plan)),
                 ],
+                onSelected: (plan) =>
+                    c.updateDeduction(d.copyWith(medicalPlan: plan)),
               ),
             ],
-            Divider(height: 18, color: p.divider),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: pal.rule),
+            const SizedBox(height: 10),
             _switchRow(
-              p,
-              tr.en ? 'Housing Fund (5%–12%)' : '住房公积金（个人 5%–12%）',
+              pal,
+              tr.t('Housing Fund (5%–12%)', '住房公积金（个人 5%–12%）', '住房公積金（個人 5%–12%）'),
               d.enableHousingFund,
               (v) => c.updateDeduction(d.copyWith(enableHousingFund: v)),
             ),
             if (d.enableHousingFund) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final r in hfRates)
-                    ChoiceChip(
-                      label: Text('${(r * 100).round()}%'),
-                      selected: (d.housingFundRate - r).abs() < 0.001,
-                      onSelected: (_) => c.updateDeduction(d.copyWith(housingFundRate: r)),
-                    ),
+              const SizedBox(height: 8),
+              EfOptionGrid<double>(
+                columns: 5,
+                itemHeight: 36,
+                selected: hfRates.firstWhere(
+                  (r) => (d.housingFundRate - r).abs() < 0.001,
+                  orElse: () => 0.05,
+                ),
+                options: [
+                  for (final r in hfRates) (r, '${(r * 100).round()}%'),
                 ],
+                onSelected: (r) =>
+                    c.updateDeduction(d.copyWith(housingFundRate: r)),
               ),
             ],
             if (d.baseMode == ContributionBaseMode.custom) ...[
-              Divider(height: 18, color: p.divider),
+              const SizedBox(height: 12),
+              Divider(height: 1, color: pal.rule),
+              const SizedBox(height: 6),
               _valueTile(
-                p,
-                title: tr.en ? 'Pension Base' : '养老缴费基数',
+                pal,
+                index: 1,
+                title: tr.t('Pension Base', '养老缴费基数', '養老繳費基數'),
                 valueText: '¥${d.customPensionBase.round()}',
-                subtitle: tr.en ? 'DG range 5,521 – 27,603' : '东莞参考 5,521 – 27,603',
+                subtitle: 'Ref 5,521 – 27,603',
                 onTap: () => _editNumberDialog(
                   context,
-                  p,
+                  pal,
                   tr,
-                  title: tr.en ? 'Pension Base (CNY)' : '养老缴费基数（元）',
+                  title: tr.t('Pension Base (CNY)', '养老缴费基数（元）', '養老繳費基數（元）'),
                   initial: d.customPensionBase,
                   onSave: (v) => c.updateDeduction(d.copyWith(customPensionBase: v)),
                 ),
               ),
               _valueTile(
-                p,
-                title: tr.en ? 'Medical Base' : '医疗缴费基数',
+                pal,
+                index: 2,
+                title: tr.t('Medical Base', '医疗缴费基数', '醫療繳費基數'),
                 valueText: '¥${d.customMedicalBase.round()}',
-                subtitle: tr.en ? 'DG range 4,775 – 27,549' : '东莞参考 4,775 – 27,549',
+                subtitle: 'Ref 4,775 – 27,549',
                 onTap: () => _editNumberDialog(
                   context,
-                  p,
+                  pal,
                   tr,
-                  title: tr.en ? 'Medical Base (CNY)' : '医疗缴费基数（元）',
+                  title: tr.t('Medical Base (CNY)', '医疗缴费基数（元）', '醫療繳費基數（元）'),
                   initial: d.customMedicalBase,
                   onSave: (v) => c.updateDeduction(d.copyWith(customMedicalBase: v)),
                 ),
               ),
               _valueTile(
-                p,
-                title: tr.en ? 'Unemployment Base' : '失业缴费基数',
+                pal,
+                index: 3,
+                title: tr.t('Unemployment Base', '失业缴费基数', '失業繳費基數'),
                 valueText: '¥${d.customUnemploymentBase.round()}',
-                subtitle: tr.en ? 'DG range 2,300 – 27,702' : '东莞参考 2,300 – 27,702',
+                subtitle: 'Ref 2,300 – 27,702',
                 onTap: () => _editNumberDialog(
                   context,
-                  p,
+                  pal,
                   tr,
-                  title: tr.en ? 'Unemployment Base (CNY)' : '失业缴费基数（元）',
+                  title: tr.t('Unemployment Base (CNY)', '失业缴费基数（元）', '失業繳費基數（元）'),
                   initial: d.customUnemploymentBase,
                   onSave: (v) => c.updateDeduction(d.copyWith(customUnemploymentBase: v)),
                 ),
               ),
               _valueTile(
-                p,
-                title: tr.en ? 'Housing Fund Base' : '公积金缴存基数',
+                pal,
+                index: 4,
+                title: tr.t('Housing Fund Base', '公积金缴存基数', '公積金繳存基數'),
                 valueText: '¥${d.customHousingFundBase.round()}',
-                subtitle: tr.en ? 'DG range 2,300 – 27,700' : '东莞参考 2,300 – 27,700',
+                subtitle: 'Ref 2,300 – 27,700',
                 onTap: () => _editNumberDialog(
                   context,
-                  p,
+                  pal,
                   tr,
-                  title: tr.en ? 'Housing Fund Base (CNY)' : '公积金缴存基数（元）',
+                  title: tr.t('Housing Fund Base (CNY)', '公积金缴存基数（元）', '公積金繳存基數（元）'),
                   initial: d.customHousingFundBase,
                   onSave: (v) => c.updateDeduction(d.copyWith(customHousingFundBase: v)),
                 ),
               ),
             ],
-            Divider(height: 18, color: p.divider),
+            const SizedBox(height: 12),
+            Divider(height: 1, color: pal.rule),
+            const SizedBox(height: 10),
             _switchRow(
-              p,
-              tr.en ? 'Income Tax (5,000 CNY threshold)' : '个人所得税（月起征点 5,000 元）',
+              pal,
+              tr.t('Income Tax (5,000 CNY threshold)', '个人所得税（月起征点 5,000 元）', '個人所得稅（月起徵點 5,000 元）'),
               d.enableIncomeTax,
               (v) => c.updateDeduction(d.copyWith(enableIncomeTax: v)),
             ),
             if (d.enableIncomeTax) ...[
+              const SizedBox(height: 4),
               _valueTile(
-                p,
-                title: tr.en ? 'Special Additional Deduction' : '专项附加扣除（元/月）',
+                pal,
+                index: 1,
+                title: tr.t('Special Additional Deduction', '专项附加扣除（元/月）', '專項附加扣除（元/月）'),
                 valueText: Pay.money(d.specialAdditionalDeduction),
-                subtitle: tr.en
-                    ? 'Rent / mortgage / child education / elderly care'
-                    : '租房 / 房贷 / 子女教育 / 赡养老人等免税额度',
+                subtitle: tr.t('Rent / mortgage / child / elderly care',
+                    '租房 / 房贷 / 子女教育 / 赡养老人等免税额度',
+                    '租房 / 房貸 / 子女教育 / 贍養老人等免稅額度'),
                 onTap: () => _editNumberDialog(
                   context,
-                  p,
+                  pal,
                   tr,
-                  title: tr.en ? 'Special Deduction (CNY/mo)' : '专项附加扣除（元/月）',
+                  title: tr.t('Special Deduction (CNY/mo)', '专项附加扣除（元/月）', '專項附加扣除（元/月）'),
                   initial: d.specialAdditionalDeduction,
                   onSave: (v) =>
                       c.updateDeduction(d.copyWith(specialAdditionalDeduction: v)),
                 ),
               ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final (label, delta) in specialPresets)
-                    ActionChip(
-                      label: Text(label, style: const TextStyle(fontSize: 11)),
-                      onPressed: () => c.updateDeduction(
-                        d.copyWith(
-                          specialAdditionalDeduction:
-                              d.specialAdditionalDeduction + delta,
-                        ),
-                      ),
-                    ),
-                  if (d.specialAdditionalDeduction > 0)
-                    ActionChip(
-                      label: Text(
-                        tr.en ? 'Reset' : '清零',
-                        style: TextStyle(fontSize: 11, color: p.dangerAccent),
-                      ),
-                      onPressed: () => c.updateDeduction(
-                        d.copyWith(specialAdditionalDeduction: 0),
-                      ),
-                    ),
-                ],
+              const SizedBox(height: 6),
+              EfOptionGrid<double>(
+                columns: 2,
+                itemHeight: 36,
+                selected: null,
+                options: specialPresets,
+                onSelected: (delta) => c.updateDeduction(
+                  d.copyWith(
+                    specialAdditionalDeduction:
+                        d.specialAdditionalDeduction + delta,
+                  ),
+                ),
               ),
+              if (d.specialAdditionalDeduction > 0) ...[
+                const SizedBox(height: 6),
+                EfChamferButton(
+                  label: tr.t('Reset Special Deduction', '清零专项附加扣除', '清零專項附加扣除'),
+                  style: EfActionStyle.danger,
+                  height: 36,
+                  onTap: () => c.updateDeduction(
+                    d.copyWith(specialAdditionalDeduction: 0),
+                  ),
+                ),
+              ],
             ],
-            Divider(height: 18, color: p.divider),
+            const SizedBox(height: 10),
+            Divider(height: 1, color: pal.rule),
+            const SizedBox(height: 4),
             _valueTile(
-              p,
+              pal,
+              index: 1,
               title: tr.allowanceRow,
               valueText: Pay.money(d.monthlyAllowance),
-              subtitle: tr.en
-                  ? 'Meal / housing / attendance bonus (taxable)'
-                  : '餐补 / 房补 / 全勤奖（计入应发）',
+              subtitle: tr.t('Meal / housing / attendance bonus (taxable)',
+                  '餐补 / 房补 / 全勤奖（计入应发）',
+                  '餐補 / 房補 / 全勤獎（計入應發）'),
               onTap: () => _editNumberDialog(
                 context,
-                p,
+                pal,
                 tr,
-                title: tr.en ? 'Monthly Allowance (CNY)' : '月度固定补贴（元）',
+                title: tr.t('Monthly Allowance (CNY)', '月度固定补贴（元）', '月度固定補貼（元）'),
                 initial: d.monthlyAllowance,
                 onSave: (v) => c.updateDeduction(d.copyWith(monthlyAllowance: v)),
               ),
             ),
             _valueTile(
-              p,
+              pal,
+              index: 2,
               title: tr.otherDeductLabel,
               valueText: Pay.money(d.otherDeduction),
-              subtitle: tr.en
-                  ? 'Dorm utilities / canteen (post-tax)'
-                  : '宿舍水电 / 食堂 / 工会费等（税后扣除）',
+              subtitle: tr.t('Dorm utilities / canteen (post-tax)',
+                  '宿舍水电 / 食堂 / 工会费等（税后扣除）',
+                  '宿舍水電 / 食堂 / 工會費等（稅後扣除）'),
               onTap: () => _editNumberDialog(
                 context,
-                p,
+                pal,
                 tr,
-                title: tr.en ? 'Other Deduction (CNY)' : '其他固定扣款（元）',
+                title: tr.t('Other Deduction (CNY)', '其他固定扣款（元）', '其他固定扣款（元）'),
                 initial: d.otherDeduction,
                 onSave: (v) => c.updateDeduction(d.copyWith(otherDeduction: v)),
               ),
@@ -429,65 +460,62 @@ class SettingsPage extends StatelessWidget {
 
   Widget _buildSalaryCard(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
     PaySettings s,
   ) {
-    return GlassCard(
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(title: tr.salaryCardTitle, code: 'SALARY'),
-          const SizedBox(height: 6),
+          EfSectionHeader(en: 'SALARY', title: tr.salaryCardTitle),
+          const SizedBox(height: 8),
           _valueTile(
-            p,
-            title: tr.en ? 'Base Monthly Salary' : '月度底薪',
+            pal,
+            index: 1,
+            title: tr.t('Base Monthly Salary', '月度底薪', '月度底薪'),
             valueText: Pay.money(s.baseSalary),
-            subtitle: tr.en
-                ? 'Default 2,300 base + 2,700 performance'
-                : '默认 2,300 基本工资 + 2,700 绩效',
+            subtitle: tr.t('Default 2,300 base + 2,700 performance',
+                '默认 2,300 基本工资 + 2,700 绩效',
+                '預設 2,300 基本工資 + 2,700 績效'),
             onTap: () => _editNumberDialog(
               context,
-              p,
+              pal,
               tr,
-              title: tr.en ? 'Base Salary (CNY/mo)' : '月度底薪（元/月）',
+              title: tr.t('Base Salary (CNY/mo)', '月度底薪（元/月）', '月度底薪（元/月）'),
               initial: s.baseSalary,
               onSave: (v) => c.updateSettings(s.copyWith(baseSalary: v)),
             ),
           ),
           _valueTile(
-            p,
-            title: tr.en ? 'OT Calculation Base' : '加班计算基数',
+            pal,
+            index: 2,
+            title: tr.t('OT Calculation Base', '加班计算基数', '加班計算基數'),
             valueText: Pay.money(s.otBase),
-            subtitle: tr.en
-                ? 'Dongguan 2026 minimum wage 2,300 CNY/mo'
-                : '东莞 2026 最低工资标准 2,300 元/月',
+            subtitle: tr.t('Default minimum wage 2,300 CNY/mo',
+                '默认最低工资标准 2,300 元/月',
+                '預設最低工資標準 2,300 元/月'),
             onTap: () => _editNumberDialog(
               context,
-              p,
+              pal,
               tr,
-              title: tr.en ? 'OT Base (CNY/mo)' : '加班基数（元/月）',
+              title: tr.t('OT Base (CNY/mo)', '加班基数（元/月）', '加班基數（元/月）'),
               initial: s.otBase,
               onSave: (v) => c.updateSettings(s.copyWith(otBase: v)),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: p.glassSubFill,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: p.glassBorder),
+              color: pal.subPanel,
+              border: Border.all(color: pal.rule),
             ),
             child: Text(
               '${tr.otHourlyRate} ${Pay.money(Pay.hourlyRate(s))} = ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()}',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: p.inkSoft,
-              ),
+              style: EfMono.tag(10.5, color: pal.ink2, letterSpacing: 0.3),
             ),
           ),
         ],
@@ -495,169 +523,345 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildShiftCard(
+  /// 一键折叠班次预设与加班规则
+  Widget _buildShiftAndOtCard(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
     PaySettings s,
   ) {
-    return GlassCard(
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(title: tr.shiftCardTitle, code: 'SHIFT', accent: p.primary),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _timePill(context, p, tr.en ? 'Block 1 Start' : '早段开始', s.shiftAMIn,
-                    (v) => c.updateSettings(s.copyWith(shiftAMIn: v))),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _timePill(context, p, tr.en ? 'Block 1 End' : '早段结束', s.shiftAMOut,
-                    (v) => c.updateSettings(s.copyWith(shiftAMOut: v))),
-              ),
-            ],
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _shiftOtExpanded = !_shiftOtExpanded),
+            child: Row(
+              children: [
+                Expanded(
+                  child: EfSectionHeader(
+                    en: 'SHIFT & OVERTIME // 24H',
+                    title: '${tr.shiftCardTitle} / ${tr.otCardTitle}',
+                  ),
+                ),
+                Icon(
+                  _shiftOtExpanded
+                      ? Icons.keyboard_arrow_up_sharp
+                      : Icons.keyboard_arrow_down_sharp,
+                  color: pal.ink2,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _timePill(context, p, tr.en ? 'Block 2 Start' : '午后开始', s.shiftPMIn,
-                    (v) => c.updateSettings(s.copyWith(shiftPMIn: v))),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _timePill(context, p, tr.en ? 'Block 2 End' : '午后结束', s.shiftPMOut,
-                    (v) => c.updateSettings(s.copyWith(shiftPMOut: v))),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Text(
-            tr.en
-                ? 'Standard shift ${Pay.durationText(Pay.shiftDuration(s))} · Break ${Pay.shiftBreakMinutes(s)}m (24-hour format)'
-                : '班次总时长 ${Pay.durationText(Pay.shiftDuration(s))} · 午休 ${Pay.shiftBreakMinutes(s)} 分钟（全部使用 24 小时制）',
-            style: TextStyle(fontSize: 11, color: p.inkSoft),
+            '${s.shiftAMIn}–${s.shiftPMOut} · BRK ${Pay.shiftBreakMinutes(s)}m · OT ${_minToHM(s.otStartMin)}+ (×${s.weekdayRate}/×${s.weekendRate}/×${s.holidayRate})',
+            style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.3),
           ),
+          if (_shiftOtExpanded) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _timeBox(
+                    context,
+                    pal,
+                    tr.t('Block 1 Start', '早段开始', '早段開始'),
+                    s.shiftAMIn,
+                    (v) => c.updateSettings(s.copyWith(shiftAMIn: v)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _timeBox(
+                    context,
+                    pal,
+                    tr.t('Block 1 End', '早段结束', '早段結束'),
+                    s.shiftAMOut,
+                    (v) => c.updateSettings(s.copyWith(shiftAMOut: v)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _timeBox(
+                    context,
+                    pal,
+                    tr.t('Block 2 Start', '午后开始', '午後開始'),
+                    s.shiftPMIn,
+                    (v) => c.updateSettings(s.copyWith(shiftPMIn: v)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _timeBox(
+                    context,
+                    pal,
+                    tr.t('Block 2 End', '午后结束', '午後結束'),
+                    s.shiftPMOut,
+                    (v) => c.updateSettings(s.copyWith(shiftPMOut: v)),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _timeBox(
+                    context,
+                    pal,
+                    tr.t('Weekday OT Start', '平日加班起点', '平日加班起點'),
+                    _minToHM(s.otStartMin),
+                    (v) {
+                      final m = Pay.toMinutes(v);
+                      if (m != null) c.updateSettings(s.copyWith(otStartMin: m));
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _editNumberDialog(
+                      context,
+                      pal,
+                      tr,
+                      title: tr.t('OT Billing Unit (min)', '最小计费单位（分钟）', '最小計費單位（分鐘）'),
+                      initial: s.otUnitMin.toDouble(),
+                      onSave: (v) => c.updateSettings(
+                        s.copyWith(otUnitMin: v.round().clamp(1, 120)),
+                      ),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: pal.subPanel,
+                        border: Border.all(color: pal.rule),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr.t('Min Unit', '最小单位', '最小單位'),
+                              style: TextStyle(fontSize: 10, color: pal.ink2)),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${s.otUnitMin} min',
+                            style: EfMono.num(14.5, weight: FontWeight.w800, color: pal.ink),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _rateBox(context, pal, tr, tr.t('Weekday', '平日倍数', '平日倍數'),
+                      s.weekdayRate, (v) => c.updateSettings(s.copyWith(weekdayRate: v))),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _rateBox(context, pal, tr, tr.t('Weekend', '周末倍数', '週末倍數'),
+                      s.weekendRate, (v) => c.updateSettings(s.copyWith(weekendRate: v))),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _rateBox(context, pal, tr, tr.t('Holiday', '节假日倍数', '節假日倍數'),
+                      s.holidayRate, (v) => c.updateSettings(s.copyWith(holidayRate: v))),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildOvertimeCard(
+  /// 一键折叠 WebDAV 静默自动同步面板（兼容 v3.1+ Schema v2.2）
+  Widget _buildWebDavCard(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
-    PaySettings s,
   ) {
-    return GlassCard(
+    final cfg = c.webDavConfig;
+    Future<void> saveFields() async {
+      await c.updateWebDavConfig(cfg.copyWith(
+        serverUrl: _davUrlCtrl.text.trim(),
+        username: _davUserCtrl.text.trim(),
+        password: _davPassCtrl.text,
+        remotePath: _davPathCtrl.text.trim(),
+      ));
+    }
+
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(title: tr.otCardTitle, code: 'OVERTIME', accent: p.otAccent),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _timePill(
-                  context,
-                  p,
-                  tr.en ? 'Weekday OT Start' : '平日加班起点',
-                  _minToHM(s.otStartMin),
-                  (v) {
-                    final m = Pay.toMinutes(v);
-                    if (m != null) {
-                      c.updateSettings(s.copyWith(otStartMin: m));
-                    }
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _webDavExpanded = !_webDavExpanded),
+            child: Row(
+              children: [
+                Expanded(
+                  child: EfSectionHeader(
+                    en: 'WEBDAV // SCHEMA V2.2',
+                    title: tr.webDavTitle,
+                  ),
+                ),
+                EfSwitch(
+                  value: cfg.enabled,
+                  onChanged: (v) async {
+                    await c.updateWebDavConfig(cfg.copyWith(enabled: v));
+                    if (v) setState(() => _webDavExpanded = true);
                   },
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: InkWell(
-                  onTap: () => _editNumberDialog(
-                    context,
-                    p,
-                    tr,
-                    title: tr.en ? 'OT Billing Unit (min)' : '最小计费单位（分钟）',
-                    initial: s.otUnitMin.toDouble(),
-                    onSave: (v) {
-                      final u = v.round().clamp(1, 120);
-                      c.updateSettings(s.copyWith(otUnitMin: u));
-                    },
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: p.glassSubFill,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: p.glassBorder),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr.en ? 'Min Unit' : '最小单位',
-                            style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
-                        const SizedBox(height: 3),
-                        Text(
-                          tr.en ? '${s.otUnitMin} min' : '${s.otUnitMin} 分钟',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: p.ink,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                const SizedBox(width: 6),
+                Icon(
+                  _webDavExpanded
+                      ? Icons.keyboard_arrow_up_sharp
+                      : Icons.keyboard_arrow_down_sharp,
+                  color: pal.ink2,
+                  size: 20,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _rateChipBox(
-                  context,
-                  p,
-                  tr,
-                  tr.en ? 'Weekday' : '平日倍数',
-                  s.weekdayRate,
-                  (v) => c.updateSettings(s.copyWith(weekdayRate: v)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _rateChipBox(
-                  context,
-                  p,
-                  tr,
-                  tr.en ? 'Weekend' : '周末倍数',
-                  s.weekendRate,
-                  (v) => c.updateSettings(s.copyWith(weekendRate: v)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _rateChipBox(
-                  context,
-                  p,
-                  tr,
-                  tr.en ? 'Holiday' : '节假日倍数',
-                  s.holidayRate,
-                  (v) => c.updateSettings(s.copyWith(holidayRate: v)),
-                ),
-              ),
-            ],
+          const SizedBox(height: 6),
+          Text(
+            cfg.lastSyncAt.isNotEmpty
+                ? '${tr.webDavSub} · LAST ${cfg.lastSyncAt.substring(0, 16).replaceFirst('T', ' ')}'
+                : tr.webDavSub,
+            style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.3),
           ),
+          if (_webDavExpanded) ...[
+            const SizedBox(height: 12),
+            _switchRow(
+              pal,
+              tr.t('Silent Auto-Sync on Punch & Save', '打卡与修改后后台静默同步', '打卡與修改後背景靜默同步'),
+              cfg.autoSync,
+              (v) => c.updateWebDavConfig(cfg.copyWith(autoSync: v)),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _davUrlCtrl,
+              style: EfMono.num(12, weight: FontWeight.w500, color: pal.ink),
+              decoration: InputDecoration(
+                labelText: tr.t('WebDAV Server URL', 'WebDAV 服务器地址', 'WebDAV 伺服器位址'),
+                hintText: 'https://dav.jianguoyun.com/dav/',
+              ),
+              onChanged: (_) => saveFields(),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _davUserCtrl,
+                    style: TextStyle(fontSize: 12.5, color: pal.ink),
+                    decoration: InputDecoration(
+                      labelText: tr.t('Account / Email', '账号 / 邮箱', '帳號 / 信箱'),
+                    ),
+                    onChanged: (_) => saveFields(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _davPassCtrl,
+                    obscureText: true,
+                    style: TextStyle(fontSize: 12.5, color: pal.ink),
+                    decoration: InputDecoration(
+                      labelText: tr.t('App Password', '应用专用密码', '應用專用密碼'),
+                    ),
+                    onChanged: (_) => saveFields(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _davPathCtrl,
+              style: EfMono.num(12, weight: FontWeight.w500, color: pal.ink),
+              decoration: InputDecoration(
+                labelText: tr.t('Remote Backup Path', '远程备份路径', '遠端備份路徑'),
+              ),
+              onChanged: (_) => saveFields(),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: EfChamferButton(
+                    label: tr.t('Test', '测试连接', '測試連線'),
+                    style: EfActionStyle.secondary,
+                    height: 38,
+                    onTap: c.webDavSyncing
+                        ? null
+                        : () async {
+                            await saveFields();
+                            final res = await c.testWebDavConnection();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('WebDAV: ${res.message}')),
+                              );
+                            }
+                          },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: EfChamferButton(
+                    label: tr.t('Push', '立即上传', '立即上傳'),
+                    style: EfActionStyle.primary,
+                    height: 38,
+                    onTap: c.webDavSyncing
+                        ? null
+                        : () async {
+                            await saveFields();
+                            final res = await c.syncWebDavPush();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('WebDAV: ${res.message}')),
+                              );
+                            }
+                          },
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: EfChamferButton(
+                    label: tr.t('Pull', '拉取合并', '拉取合併'),
+                    style: EfActionStyle.secondary,
+                    height: 38,
+                    onTap: c.webDavSyncing
+                        ? null
+                        : () async {
+                            await saveFields();
+                            final res = await c.syncWebDavPullMerge();
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('WebDAV: ${res.message}')),
+                              );
+                            }
+                          },
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -665,23 +869,24 @@ class SettingsPage extends StatelessWidget {
 
   Widget _buildBackupAndAboutCard(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
   ) {
-    return GlassCard(
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(title: tr.backupAboutTitle, code: 'ABOUT', accent: p.inkSoft),
+          EfSectionHeader(en: 'BACKUP & SYSTEM', title: tr.backupAboutTitle),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                child: GlassSubButton(
+                child: EfChamferButton(
                   label: tr.btnExport,
                   icon: Icons.upload_file_outlined,
+                  style: EfActionStyle.primary,
                   height: 44,
                   onTap: () async {
                     final jsonStr = c.exportBackup();
@@ -689,9 +894,11 @@ class SettingsPage extends StatelessWidget {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(tr.en
-                              ? 'JSON backup copied to clipboard'
-                              : 'JSON 备份已复制到剪贴板，可粘贴保存'),
+                          content: Text(tr.t(
+                            'Schema v2.2 JSON backup copied to clipboard',
+                            'Schema v2.2 JSON 备份已复制到剪贴板',
+                            'Schema v2.2 JSON 備份已複製到剪貼簿',
+                          )),
                         ),
                       );
                     }
@@ -700,41 +907,50 @@ class SettingsPage extends StatelessWidget {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: GlassSubButton(
+                child: EfChamferButton(
                   label: tr.btnImport,
                   icon: Icons.download_outlined,
+                  style: EfActionStyle.secondary,
                   height: 44,
-                  onTap: () => _showImportDialog(context, p, tr, c),
+                  onTap: () => _showImportDialog(context, pal, tr, c),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          GlassSubButton(
+          EfChamferButton(
             label: tr.btnClearAll,
             icon: Icons.delete_sweep_outlined,
-            textColor: p.dangerAccent,
-            height: 44,
-            onTap: () => _confirmClear(context, p, tr, c),
+            style: EfActionStyle.danger,
+            height: 42,
+            onTap: () => _confirmClear(context, pal, tr, c),
           ),
           const SizedBox(height: 14),
           Text(
-            tr.en
-                ? 'EndShift v3.1.0 · Industrial Clear Glass Shift & Payroll Terminal\n'
-                    'Bilingual CN/EN, Light/Dark auto theme, strict 24H format, Dongguan 2026 social security / housing fund / IIT estimation, interactive lunar calendar & 5-day weather.\n'
-                    'MIT Licensed. Local-first storage. Optional character artwork is for personal non-commercial display only.'
-                : 'EndShift v3.1.0 · 终末地工业秩序感 × 清透玻璃工时终端\n'
-                    '支持中英双语、浅/深双主题跟随系统、全局 24 小时制、东莞 2026 五险一金与个税估算、互动农历月历与 5 日通勤天气。\n'
-                    'MIT 协议开源，数据仅保存在本机。可选角色素材仅作个人非商用展示。',
-            style: TextStyle(fontSize: 11.5, color: p.inkSoft, height: 1.55),
+            tr.t(
+              'EndShift v3.2.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
+                  'Standard / Nightshift / Redline themes, embedded 7-day weather & astronomy, WebDAV silent sync (Schema v2.2 compatible with v3.1+), and smart multi-platform expense dedup.',
+              'EndShift v3.2.0 · 终末地瑞士平面工业工时与气象终端\n'
+                  '支持日间标准 / 夜班模式 / 临界红三态视觉、内嵌 7 日气象与天文系统、WebDAV 静默同步（兼容 v3.1+）与多平台开支智能去重。',
+              'EndShift v3.2.0 · 終末地瑞士平面工業工時與氣象終端\n'
+                  '支援日間標準 / 夜班模式 / 臨界紅三態視覺、內嵌 7 日氣象與天文系統、WebDAV 靜默同步（相容 v3.1+）與多平台開支智慧去重。',
+            ),
+            style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.5),
           ),
         ],
       ),
     );
   }
 
+  Widget _fieldLabel(EndShiftColors pal, String text) {
+    return Text(
+      text,
+      style: EfMono.tag(10, weight: FontWeight.w800, color: pal.ink2, letterSpacing: 0.8),
+    );
+  }
+
   Widget _switchRow(
-    GlassPalette p,
+    EndShiftColors pal,
     String title,
     bool value,
     ValueChanged<bool> onChanged,
@@ -744,36 +960,44 @@ class SettingsPage extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.ink),
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: pal.ink),
           ),
         ),
-        Switch(
-          value: value,
-          activeTrackColor: p.primary.withValues(alpha: 0.45),
-          thumbColor: WidgetStateProperty.resolveWith(
-            (states) =>
-                states.contains(WidgetState.selected) ? p.primary : p.inkSoft,
-          ),
-          onChanged: onChanged,
-        ),
+        const SizedBox(width: 8),
+        EfSwitch(value: value, onChanged: onChanged),
       ],
     );
   }
 
   Widget _valueTile(
-    GlassPalette p, {
+    EndShiftColors pal, {
+    required int index,
     required String title,
     required String valueText,
     String? subtitle,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: pal.rule, width: 1.0)),
+        ),
         child: Row(
           children: [
+            Container(
+              width: 22,
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              color: pal.chip,
+              alignment: Alignment.center,
+              child: Text(
+                index.toString().padLeft(2, '0'),
+                style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.2),
+              ),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -781,81 +1005,64 @@ class SettingsPage extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: p.ink,
+                      color: pal.ink,
                     ),
                   ),
                   if (subtitle != null)
                     Text(
                       subtitle,
-                      style: TextStyle(fontSize: 10.5, color: p.inkSoft),
+                      style: TextStyle(fontSize: 10.5, color: pal.ink2),
                     ),
                 ],
               ),
             ),
             Text(
               valueText,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: p.primary,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: EfMono.num(13.5, weight: FontWeight.w800, color: pal.ink),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.chevron_right_rounded, size: 17, color: p.inkSoft),
+            Icon(Icons.chevron_right_sharp, size: 16, color: pal.ink2),
           ],
         ),
       ),
     );
   }
 
-  Widget _timePill(
+  Widget _timeBox(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     String label,
     String value,
     ValueChanged<String> onChanged,
   ) {
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () async {
-        final mins = Pay.toMinutes(value) ?? (8 * 60);
+        final m = Pay.toMinutes(value) ?? 480;
         final picked = await show24HourTimePicker(
           context,
-          initialTime: TimeOfDay(hour: (mins ~/ 60) % 24, minute: mins % 60),
+          initialTime: TimeOfDay(hour: (m ~/ 60) % 24, minute: m % 60),
         );
         if (picked != null) {
           onChanged('${Pay.pad2(picked.hour)}:${Pay.pad2(picked.minute)}');
         }
       },
-      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: p.glassSubFill,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: p.glassBorder),
+          color: pal.subPanel,
+          border: Border.all(color: pal.rule),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
+            Text(label, style: TextStyle(fontSize: 10, color: pal.ink2)),
             const SizedBox(height: 3),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: p.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                Icon(Icons.access_time_rounded, size: 15, color: p.primary),
-              ],
+            Text(
+              value,
+              style: EfMono.num(14.5, weight: FontWeight.w800, color: pal.ink),
             ),
           ],
         ),
@@ -863,43 +1070,38 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  Widget _rateChipBox(
+  Widget _rateBox(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     String label,
     double value,
-    ValueChanged<double> onChanged,
+    ValueChanged<double> onSave,
   ) {
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => _editNumberDialog(
         context,
-        p,
+        pal,
         tr,
         title: label,
         initial: value,
-        onSave: onChanged,
+        onSave: onSave,
       ),
-      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
         decoration: BoxDecoration(
-          color: p.glassSubFill,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: p.glassBorder),
+          color: pal.subPanel,
+          border: Border.all(color: pal.rule),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 10, color: p.inkSoft)),
+            Text(label, style: TextStyle(fontSize: 10, color: pal.ink2)),
             const SizedBox(height: 3),
             Text(
-              '×$value',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: p.ink,
-              ),
+              '×${value.toStringAsFixed(1)}',
+              style: EfMono.num(14.5, weight: FontWeight.w800, color: pal.ink),
             ),
           ],
         ),
@@ -909,138 +1111,207 @@ class SettingsPage extends StatelessWidget {
 
   void _editNumberDialog(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr, {
     required String title,
     required double initial,
     required ValueChanged<double> onSave,
   }) {
-    final text = initial == initial.roundToDouble() ? '${initial.round()}' : '$initial';
-    final ctrl = TextEditingController(text: text);
-
+    final ctrl = TextEditingController(
+      text: initial == initial.roundToDouble()
+          ? initial.round().toString()
+          : initial.toString(),
+    );
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          title,
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.ink),
+      builder: (ctx) => Dialog(
+        backgroundColor: pal.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: pal.ink),
         ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          style: TextStyle(color: p.ink),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(hintText: tr.en ? 'Enter number' : '输入数值'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EfSectionHeader(en: 'PARAMETER // EDIT', title: title),
+              const SizedBox(height: 12),
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: EfMono.num(16, color: pal.ink),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.cancel,
+                      style: EfActionStyle.secondary,
+                      height: 40,
+                      onTap: () => Navigator.pop(ctx),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.save,
+                      style: EfActionStyle.primary,
+                      height: 40,
+                      onTap: () {
+                        final v = double.tryParse(ctrl.text.trim());
+                        if (v != null && v >= 0) {
+                          onSave(v);
+                          Navigator.pop(ctx);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final n = double.tryParse(ctrl.text.trim());
-              if (n != null && n >= 0) {
-                onSave(n);
-                Navigator.pop(ctx);
-              }
-            },
-            child: Text(tr.save),
-          ),
-        ],
       ),
     );
   }
 
   void _showImportDialog(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
   ) {
     final ctrl = TextEditingController();
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          tr.en ? 'Import JSON Backup' : '导入 JSON 备份',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.ink),
+      builder: (ctx) => Dialog(
+        backgroundColor: pal.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: pal.ink),
         ),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 6,
-          style: TextStyle(color: p.ink, fontSize: 12.5),
-          decoration: InputDecoration(
-            hintText: tr.en ? 'Paste exported JSON here' : '粘贴导出的 JSON 备份内容',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final ok = await c.importBackup(ctrl.text.trim());
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(ok
-                        ? (tr.en ? 'Backup restored' : '备份已成功恢复')
-                        : (tr.en ? 'Invalid JSON format' : 'JSON 格式无效，请检查内容')),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EfSectionHeader(en: 'RESTORE // JSON', title: tr.btnImport),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                maxLines: 6,
+                style: EfMono.num(11, weight: FontWeight.w500, color: pal.ink),
+                decoration: InputDecoration(
+                  hintText: tr.t('Paste v2.0 / v2.1 / v2.2 backup JSON...',
+                      '粘贴 v2.0 / v2.1 / v2.2 备份 JSON...',
+                      '貼上 v2.0 / v2.1 / v2.2 備份 JSON...'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.cancel,
+                      style: EfActionStyle.secondary,
+                      height: 40,
+                      onTap: () => Navigator.pop(ctx),
+                    ),
                   ),
-                );
-              }
-            },
-            child: Text(tr.en ? 'Restore' : '恢复数据'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.confirm,
+                      style: EfActionStyle.primary,
+                      height: 40,
+                      onTap: () async {
+                        final ok = await c.importBackup(ctrl.text.trim());
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(ok
+                                  ? tr.t('Backup restored successfully', '备份已恢复', '備份已還原')
+                                  : tr.t('Invalid backup JSON', '备份格式无效', '備份格式無效')),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   void _confirmClear(
-      BuildContext context, GlassPalette p, S tr, AppController c) {
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+  ) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          tr.en ? 'Clear All Shift Logs?' : '确认清空全部记录？',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.dangerAccent),
+      builder: (ctx) => Dialog(
+        backgroundColor: pal.panel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: pal.danger),
         ),
-        content: Text(
-          tr.en
-              ? 'This removes all recorded shifts and rest days. Export a backup first if needed.'
-              : '此操作将删除所有历史工时与休息日标记，建议先点「导出备份」。',
-          style: TextStyle(fontSize: 13, color: p.inkSoft),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EfSectionHeader(en: 'WARNING // CLEAR ALL', title: tr.btnClearAll),
+              const SizedBox(height: 10),
+              Text(
+                tr.t('This removes all local shift records. Export a backup first if needed.',
+                    '此操作将清空本机全部工时记录，建议先导出备份或开启 WebDAV 同步。',
+                    '此操作將清空本機全部工時記錄，建議先匯出備份或開啟 WebDAV 同步。'),
+                style: TextStyle(fontSize: 12, color: pal.ink2, height: 1.45),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.cancel,
+                      style: EfActionStyle.secondary,
+                      height: 40,
+                      onTap: () => Navigator.pop(ctx),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: EfChamferButton(
+                      label: tr.delete,
+                      style: EfActionStyle.danger,
+                      height: 40,
+                      onTap: () {
+                        c.clearRecords();
+                        Navigator.pop(ctx);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr.cancel),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: p.dangerAccent),
-            onPressed: () {
-              c.clearRecords();
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(tr.en ? 'All records cleared' : '全部记录已清空'),
-                ),
-              );
-            },
-            child: Text(tr.en ? 'Clear All' : '确认清空'),
-          ),
-        ],
       ),
     );
   }
 
-  String _minToHM(int min) {
-    final h = min ~/ 60;
-    final m = min % 60;
-    return '${Pay.pad2(h)}:${Pay.pad2(m)}';
-  }
+  String _minToHM(int m) => '${Pay.pad2((m ~/ 60) % 24)}:${Pay.pad2(m % 60)}';
 }

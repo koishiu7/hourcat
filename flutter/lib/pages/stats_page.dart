@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
+import '../ef/marks.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/i18n.dart';
-import '../widgets/seaside_widgets.dart';
+import '../widgets/endfield_widgets.dart';
 import '../widgets/calendar_card.dart';
-import '../widgets/weather_card.dart';
 import '../widgets/hours_chart_card.dart';
 
 class StatsPage extends StatefulWidget {
@@ -22,7 +22,7 @@ class _StatsPageState extends State<StatsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
+    final pal = EndShiftColors.of(context);
     final tr = S.of(context);
     final c = widget.controller;
     final month = c.state.month;
@@ -35,81 +35,67 @@ class _StatsPageState extends State<StatsPage> {
     final s = c.settings;
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: GlassStageBackground(
+      backgroundColor: pal.paper,
+      body: EfStageBackground(
         child: SafeArea(
           bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 114),
+          child: Column(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'PAYROLL & ANALYTICS',
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: p.inkSoft,
-                        ),
-                      ),
-                      Text(
-                        tr.statsTitle,
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                          color: p.ink,
-                        ),
-                      ),
-                    ],
-                  ),
-                  GestureDetector(
-                    onTap: () => c.setTab(3),
-                    child: GlassCard(
-                      radius: 999,
-                      blur: 14,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.tune_rounded, size: 14, color: p.primary),
-                          const SizedBox(width: 5),
-                          Text(
-                            tr.dgDeductShortcut,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: p.ink,
-                            ),
+              const EfTriStrip(height: 3),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: EfSectionHeader(
+                            en: 'PAYROLL & ANALYTICS',
+                            title: tr.statsTitle,
                           ),
-                        ],
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width: 112,
+                          child: EfChamferButton(
+                            label: tr.en ? 'Tax Rules' : '扣款设置',
+                            icon: Icons.tune_sharp,
+                            style: EfActionStyle.secondary,
+                            height: 36,
+                            onTap: () => c.setTab(3),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    EfMonthNavigator(controller: c),
+                    const SizedBox(height: 12),
+                    _buildPayAndDeductionPanel(pal, tr, c, summary),
+                    const SizedBox(height: 12),
+                    HoursDistributionCard(summary: summary),
+                    const SizedBox(height: 12),
+                    DailyHoursChartCard(summary: summary),
+                    const SizedBox(height: 12),
+                    CalendarCard(controller: c),
+                    const SizedBox(height: 12),
+                    // 已移除冗余的通勤天气大卡片（已统一整合进首页顶栏天气弹窗）
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: pal.subPanel,
+                        border: Border.all(color: pal.rule),
+                      ),
+                      child: Text(
+                        tr.en
+                            ? 'OT RATE: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · For estimation only.'
+                            : '加班口径：${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时；五险一金与个税结果仅供估算参考。',
+                        style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.3),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              MonthNavigator(controller: c),
-              const SizedBox(height: 12),
-              _buildPayAndDeductionCard(p, tr, c, summary),
-              const SizedBox(height: 12),
-              HoursDistributionCard(summary: summary),
-              const SizedBox(height: 12),
-              DailyHoursChartCard(summary: summary),
-              const SizedBox(height: 12),
-              CalendarCard(controller: c),
-              const SizedBox(height: 12),
-              WeatherCard(controller: c),
-              const SizedBox(height: 12),
-              Text(
-                tr.en
-                    ? 'OT rate: ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/h · Dongguan 2026 standards for estimation only.'
-                    : '按 ${s.otBase.round()} ÷ ${s.monthDays} ÷ ${s.stdHours.round()} = ${Pay.money(summary.rate)}/时 计加班；东莞五险一金口径参考 2026 现行标准，结果仅供估算参考。',
-                style: TextStyle(fontSize: 11, color: p.inkSoft, height: 1.5),
+                  ],
+                ),
               ),
             ],
           ),
@@ -118,8 +104,8 @@ class _StatsPageState extends State<StatsPage> {
     );
   }
 
-  Widget _buildPayAndDeductionCard(
-    GlassPalette p,
+  Widget _buildPayAndDeductionPanel(
+    EndShiftColors pal,
     S tr,
     AppController c,
     Summary summary,
@@ -128,10 +114,97 @@ class _StatsPageState extends State<StatsPage> {
     final d = summary.deduction;
     final dedCfg = c.settings.deduction;
 
-    return GlassCard(
-      radius: 26,
-      blur: 20,
-      padding: const EdgeInsets.all(18),
+    // 构建编号薪资明细行（01, 02, 03...）
+    final payRows = <(String label, String value, bool highlight, bool isDanger)>[
+      (tr.baseSalaryRow, Pay.money(c.settings.baseSalary), false, false),
+      (
+        '${tr.weekdayOtRow} ${Pay.durationText(t.workdayOtMinutes)}',
+        Pay.money(t.workdayPay),
+        false,
+        false,
+      ),
+      (
+        '${tr.weekendOtRow} ${Pay.durationText(t.weekendMinutes)}',
+        Pay.money(t.weekendPay),
+        false,
+        false,
+      ),
+      (
+        '${tr.holidayOtRow} ${Pay.durationText(t.holidayMinutes)}',
+        Pay.money(t.holidayPay),
+        false,
+        false,
+      ),
+      if (d.monthlyAllowance > 0)
+        (tr.allowanceRow, '+${Pay.money(d.monthlyAllowance)}', false, false),
+      if (t.leaveMinutes > 0)
+        (
+          '${tr.leaveDeductRow} ${Pay.durationText(t.leaveMinutes)}',
+          '-${Pay.money(t.leaveDeduction)}',
+          false,
+          true,
+        ),
+      (tr.grossSubtotal, Pay.money(summary.totalGross), !d.enabled, false),
+    ];
+
+    // 构建编号扣款子项（01, 02, 03...）
+    final dedRows = <(String title, String sub, String amt, bool isDanger)>[
+      if (dedCfg.enableSocialInsurance) ...[
+        (
+          tr.pensionLabel,
+          '${tr.en ? 'Base' : '基数'} ${d.pensionBase.round()}',
+          '-${Pay.money(d.pension)}',
+          true,
+        ),
+        (
+          '${tr.medicalLabel} ${(d.medicalRate * 100).toStringAsFixed(1)}%',
+          '${tr.medicalPlanLabel(dedCfg.medicalPlan)} · ${tr.en ? 'Base' : '基数'} ${d.medicalBase.round()}',
+          '-${Pay.money(d.medical)}',
+          true,
+        ),
+        (
+          tr.unempLabel,
+          '${tr.en ? 'Base' : '基数'} ${d.unemploymentBase.round()}',
+          '-${Pay.money(d.unemployment)}',
+          true,
+        ),
+      ],
+      if (dedCfg.enableHousingFund)
+        (
+          '${tr.housingFundLabel} ${(d.housingFundRate * 100).round()}%',
+          tr.en
+              ? 'Base ${d.housingFundBase.round()} · Credit ${Pay.money(d.housingFundMonthlyCredit)}'
+              : '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
+          '-${Pay.money(d.housingFund)}',
+          true,
+        ),
+      if (dedCfg.enableIncomeTax)
+        (
+          tr.incomeTaxLabel,
+          d.incomeTax > 0
+              ? (tr.en
+                  ? 'Taxable ${d.taxableIncome.round()} · Rate ${(d.taxRate * 100).round()}%'
+                  : '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%')
+              : d.specialAdditionalDeduction > 0
+                  ? (tr.en
+                      ? 'Tax-free (special ${d.specialAdditionalDeduction.round()})'
+                      : '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）')
+                  : (tr.en ? 'Below 5,000 threshold' : '未达 5,000 起征点免税'),
+          d.incomeTax > 0 ? '-${Pay.money(d.incomeTax)}' : '¥0.00',
+          d.incomeTax > 0,
+        ),
+      if (d.otherDeduction > 0)
+        (
+          tr.otherDeductLabel,
+          tr.otherDeductSub,
+          '-${Pay.money(d.otherDeduction)}',
+          true,
+        ),
+    ];
+
+    return EfBox(
+      showTopAccent: true,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -145,26 +218,24 @@ class _StatsPageState extends State<StatsPage> {
                   children: [
                     Text(
                       d.enabled ? tr.netPayHero : tr.grossPayHero,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: p.inkSoft,
-                      ),
+                      style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.9),
                     ),
                     const SizedBox(height: 6),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        Pay.money(d.enabled ? summary.netPay : summary.totalGross),
-                        style: TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.w900,
-                          color: d.enabled ? p.mintAccent : p.ink,
-                          height: 1.0,
-                          letterSpacing: -0.5,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        color: pal.signal,
+                        child: Text(
+                          Pay.money(d.enabled ? summary.netPay : summary.totalGross),
+                          style: EfMono.num(
+                            32,
+                            weight: FontWeight.w900,
+                            color: pal.onSignal,
+                            height: 1.05,
+                            letterSpacing: -0.8,
+                          ),
                         ),
                       ),
                     ),
@@ -174,25 +245,22 @@ class _StatsPageState extends State<StatsPage> {
               if (d.enabled) ...[
                 const SizedBox(width: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   decoration: BoxDecoration(
-                    color: p.glassSubFill,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: p.glassBorder),
+                    color: pal.subPanel,
+                    border: Border.all(color: pal.rule),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(tr.grossBadge, style: TextStyle(fontSize: 10, color: p.inkSoft)),
+                      Text(
+                        tr.grossBadge,
+                        style: TextStyle(fontSize: 10, color: pal.ink2),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         Pay.money(summary.totalGross),
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: p.ink,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                        style: EfMono.num(13.5, weight: FontWeight.w800, color: pal.ink),
                       ),
                     ],
                   ),
@@ -201,249 +269,117 @@ class _StatsPageState extends State<StatsPage> {
             ],
           ),
           const SizedBox(height: 14),
-          Divider(height: 1, color: p.divider),
-          const SizedBox(height: 10),
-          _payRow(p, tr.baseSalaryRow, Pay.money(c.settings.baseSalary)),
-          _payRow(p, '${tr.weekdayOtRow} ${Pay.durationText(t.workdayOtMinutes)}', Pay.money(t.workdayPay)),
-          _payRow(p, '${tr.weekendOtRow} ${Pay.durationText(t.weekendMinutes)}', Pay.money(t.weekendPay)),
-          _payRow(p, '${tr.holidayOtRow} ${Pay.durationText(t.holidayMinutes)}', Pay.money(t.holidayPay)),
-          if (d.monthlyAllowance > 0)
-            _payRow(p, tr.allowanceRow, '+${Pay.money(d.monthlyAllowance)}', isGain: true),
-          if (t.leaveMinutes > 0)
-            _payRow(
-              p,
-              '${tr.leaveDeductRow} ${Pay.durationText(t.leaveMinutes)}',
-              '-${Pay.money(t.leaveDeduction)}',
-              isDeduct: true,
+          // 编号化薪资明细（01 / 02 / 03...）
+          for (int i = 0; i < payRows.length; i++)
+            EfIndexedRow(
+              index: i + 1,
+              label: payRows[i].$1,
+              value: payRows[i].$2,
+              highlight: payRows[i].$3,
+              isDanger: payRows[i].$4,
             ),
-          const SizedBox(height: 4),
-          _payRow(p, tr.grossSubtotal, Pay.money(summary.totalGross), isTotal: !d.enabled),
 
           if (d.enabled) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               decoration: BoxDecoration(
-                color: p.glassSubFill,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: p.glassBorder),
+                color: pal.subPanel,
+                border: Border.all(color: pal.rule),
               ),
               child: Column(
                 children: [
-                  InkWell(
-                    onTap: () => setState(() => _deductionExpanded = !_deductionExpanded),
-                    borderRadius: BorderRadius.circular(16),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        setState(() => _deductionExpanded = !_deductionExpanded),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
                       child: Row(
                         children: [
-                          Icon(Icons.account_balance_outlined, size: 16, color: p.primary),
-                          const SizedBox(width: 7),
+                          Icon(Icons.account_balance_outlined,
+                              size: 15, color: pal.ink),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              '${tr.dgDeductTitle} (${tr.baseModeLabel(dedCfg.baseMode)})',
+                              '${tr.en ? 'Social, Fund & Tax' : '五险一金与个税'} (${tr.baseModeLabel(dedCfg.baseMode)})',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
-                                color: p.ink,
+                                color: pal.ink,
                               ),
                             ),
                           ),
                           Text(
                             '-${Pay.money(d.totalDeductions)}',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: p.dangerAccent,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                            style: EfMono.num(
+                              13,
+                              weight: FontWeight.w800,
+                              color: pal.danger,
                             ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
                             _deductionExpanded
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
+                                ? Icons.keyboard_arrow_up_sharp
+                                : Icons.keyboard_arrow_down_sharp,
                             size: 18,
-                            color: p.inkSoft,
+                            color: pal.ink2,
                           ),
                         ],
                       ),
                     ),
                   ),
-                  if (_deductionExpanded) ...[
-                    Divider(height: 1, color: p.divider),
+                  if (_deductionExpanded)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(13, 8, 13, 12),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                       child: Column(
                         children: [
-                          if (dedCfg.enableSocialInsurance) ...[
-                            _subDeductRow(
-                              p,
-                              tr.pensionLabel,
-                              '${tr.en ? 'Base' : '基数'} ${d.pensionBase.round()}',
-                              '-${Pay.money(d.pension)}',
-                            ),
-                            _subDeductRow(
-                              p,
-                              '${tr.medicalLabel} ${(d.medicalRate * 100).toStringAsFixed(1)}%',
-                              '${tr.medicalPlanLabel(dedCfg.medicalPlan)} · ${tr.en ? 'Base' : '基数'} ${d.medicalBase.round()}',
-                              '-${Pay.money(d.medical)}',
-                            ),
-                            _subDeductRow(
-                              p,
-                              tr.unempLabel,
-                              '${tr.en ? 'Base' : '基数'} ${d.unemploymentBase.round()}',
-                              '-${Pay.money(d.unemployment)}',
-                            ),
-                          ],
-                          if (dedCfg.enableHousingFund)
-                            _subDeductRow(
-                              p,
-                              '${tr.housingFundLabel} ${(d.housingFundRate * 100).round()}%',
-                              tr.en
-                                  ? 'Base ${d.housingFundBase.round()} · Total credit ${Pay.money(d.housingFundMonthlyCredit)}'
-                                  : '基数 ${d.housingFundBase.round()} · 双边入账 ${Pay.money(d.housingFundMonthlyCredit)}',
-                              '-${Pay.money(d.housingFund)}',
-                            ),
-                          if (dedCfg.enableIncomeTax)
-                            _subDeductRow(
-                              p,
-                              tr.incomeTaxLabel,
-                              d.incomeTax > 0
-                                  ? (tr.en
-                                      ? 'Taxable ${d.taxableIncome.round()} · Rate ${(d.taxRate * 100).round()}%'
-                                      : '应税 ${d.taxableIncome.round()} · 税率 ${(d.taxRate * 100).round()}%')
-                                  : d.specialAdditionalDeduction > 0
-                                      ? (tr.en
-                                          ? 'Tax-free (incl. special deduct ${d.specialAdditionalDeduction.round()})'
-                                          : '免税（含专项附加扣除 ${d.specialAdditionalDeduction.round()}）')
-                                      : (tr.en
-                                          ? 'Below 5,000 threshold (tax-free)'
-                                          : '未达 5,000 起征点免税'),
-                              d.incomeTax > 0 ? '-${Pay.money(d.incomeTax)}' : '¥0.00',
-                              muted: d.incomeTax == 0,
-                            ),
-                          if (d.otherDeduction > 0)
-                            _subDeductRow(
-                              p,
-                              tr.otherDeductLabel,
-                              tr.otherDeductSub,
-                              '-${Pay.money(d.otherDeduction)}',
+                          for (int i = 0; i < dedRows.length; i++)
+                            EfIndexedRow(
+                              index: i + 1,
+                              label: dedRows[i].$1,
+                              subtitle: dedRows[i].$2,
+                              value: dedRows[i].$3,
+                              isDanger: dedRows[i].$4,
                             ),
                         ],
                       ),
                     ),
-                  ],
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  tr.netPayTotal,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                    color: p.ink,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: pal.subPanel,
+                border: Border.all(color: pal.ink, width: 1.0),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr.netPayTotal,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: pal.ink,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                Text(
-                  Pay.money(summary.netPay),
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                    color: p.mintAccent,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                  const SizedBox(width: 8),
+                  Text(
+                    Pay.money(summary.netPay),
+                    style: EfMono.num(18, weight: FontWeight.w900, color: pal.ink),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _payRow(
-    GlassPalette p,
-    String label,
-    String value, {
-    bool isDeduct = false,
-    bool isGain = false,
-    bool isTotal = false,
-  }) {
-    final valueColor = isDeduct
-        ? p.dangerAccent
-        : isGain
-            ? p.mintAccent
-            : p.ink;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3.5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: isTotal ? 14 : 13,
-              fontWeight: isTotal ? FontWeight.w800 : FontWeight.w500,
-              color: isDeduct ? p.dangerAccent : p.inkSoft,
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isTotal ? 16 : 14,
-              fontWeight: isTotal ? FontWeight.w900 : FontWeight.w700,
-              color: valueColor,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _subDeductRow(
-    GlassPalette p,
-    String title,
-    String subtitle,
-    String amount, {
-    bool muted = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: p.ink,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(fontSize: 10.5, color: p.inkSoft),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            amount,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-              color: muted ? p.inkSoft : p.dangerAccent,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
         ],
       ),
     );

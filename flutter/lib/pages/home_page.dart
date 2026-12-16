@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
+import '../ef/marks.dart';
+import '../ef/tokens.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/lunar.dart';
 import '../logic/i18n.dart';
-import '../widgets/seaside_widgets.dart';
+import '../widgets/endfield_widgets.dart';
 import '../widgets/weather_card.dart';
 
 class HomePage extends StatefulWidget {
@@ -37,7 +39,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
+    final pal = EndShiftColors.of(context);
     final c = widget.controller;
     final today = Pay.dateKey(_now);
     final rec = c.todayRecord();
@@ -52,33 +54,60 @@ class _HomePageState extends State<HomePage> {
       dayTypeResolver: CalendarData.typeOf,
     );
     final liveCalc = _calcToday(rec, s);
-    final coord =
-        '+ ${c.cityInfo.lat.toStringAsFixed(2)}°N · ${c.cityInfo.lon.toStringAsFixed(2)}°E // ${c.city}';
 
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: GlassStageBackground(
-        showHeroBackdrop: true,
-        coordLabel: coord,
+      backgroundColor: pal.paper,
+      body: EfStageBackground(
         child: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 110),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildTopBar(context, p, c),
-                const SizedBox(height: 6),
-                // Z1 破框透明立绘层 + HUD 通讯条 + Z2 重叠透光毛玻璃打卡卡
-                _buildLayeredHeroStage(context, p, c, today, rec, isRest, dayType, liveCalc),
-                const SizedBox(height: 12),
-                _buildDualMetrics(p, c, liveCalc, summary),
-                const SizedBox(height: 12),
-                _buildMonthlyOverviewCard(p, c, summary, s),
-                const SizedBox(height: 16),
-                _buildFootQuote(p, c),
-              ],
-            ),
+          child: Column(
+            children: [
+              const EfTriStrip(height: 3),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                  children: [
+                    _buildTopBar(context, pal, c),
+                    const SizedBox(height: 10),
+                    if (c.showHeroArt)
+                      _buildRiftHeroStage(
+                        context,
+                        pal,
+                        c,
+                        rec,
+                        isRest,
+                        dayType,
+                        liveCalc,
+                      )
+                    else
+                      _buildMinimalStatusBar(
+                        context,
+                        pal,
+                        c,
+                        rec,
+                        isRest,
+                        dayType,
+                        liveCalc,
+                      ),
+                    const SizedBox(height: 10),
+                    _buildCoreShiftPanel(
+                      context,
+                      pal,
+                      c,
+                      today,
+                      rec,
+                      isRest,
+                      dayType,
+                      liveCalc,
+                    ),
+                    const SizedBox(height: 12),
+                    _buildMonthlyOverviewPanel(context, pal, c, summary, s),
+                    const SizedBox(height: 12),
+                    _buildPhilosopherQuote(context, pal, c),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -107,205 +136,218 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildTopBar(BuildContext context, GlassPalette p, AppController c) {
+  /// 顶栏：左侧品牌 + 精简 24H 时钟，右侧唯一入口天气胶囊（点击进入完整气象系统）
+  Widget _buildTopBar(BuildContext context, EndShiftColors pal, AppController c) {
     final tr = S.of(context);
     const wk = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
     final lunar = Lunar.lunarText(_now.year, _now.month, _now.day);
     final w = c.weather;
+    final clockStr =
+        '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}:${Pay.pad2(_now.second)}';
 
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                tr.en
-                    ? '${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · 24H'
-                    : '${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · ${lunar.displayLabel}',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: p.inkSoft,
-                  letterSpacing: 0.4,
+    return Container(
+      padding: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: pal.rule, width: 1.0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr.en
+                      ? '// ${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]}'
+                      : '// ${Pay.pad2(_now.month)}.${Pay.pad2(_now.day)} ${wk[_now.weekday - 1]} · ${lunar.displayLabel}',
+                  style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.7),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Text(
-                    S.appName,
-                    style: TextStyle(
-                      fontSize: 23,
-                      fontWeight: FontWeight.w900,
-                      color: p.ink,
-                      letterSpacing: -0.4,
-                      height: 1.05,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: p.primary.withValues(alpha: p.isDark ? 0.22 : 0.14),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: p.primary.withValues(alpha: 0.35)),
-                    ),
-                    child: Text(
-                      'v3.1',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: p.primary,
+                const SizedBox(height: 3),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        S.appName,
+                        style: EfType.ui(20, weight: 800, color: pal.ink, height: 1.05),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        GestureDetector(
-          onTap: () => showCityPickerSheet(context, c),
-          child: GlassCard(
-            radius: 999,
-            blur: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (w != null) ...[
-                  Icon(
-                    weatherIconData(w.iconKey),
-                    size: 16,
-                    color: weatherIconColor(w.iconKey, p),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${w.temp.round()}°',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: p.ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: pal.subPanel,
+                        border: Border.all(color: pal.rule, width: 1.0),
+                      ),
+                      child: Text(
+                        clockStr,
+                        style: EfMono.num(
+                          10.5,
+                          weight: FontWeight.w800,
+                          color: pal.ink,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    child: Text('|', style: TextStyle(color: p.divider, fontSize: 11)),
-                  ),
-                  Text(
-                    w.city.replaceFirst('东莞', ''),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.inkSoft,
-                    ),
-                  ),
-                ] else ...[
-                  Icon(
-                    c.weatherLoading
-                        ? Icons.sync_rounded
-                        : Icons.cloud_queue_rounded,
-                    size: 15,
-                    color: p.primary,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    c.weatherLoading ? tr.fetching : c.city,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: p.inkSoft,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => showWeatherForecastSheet(context, c),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: pal.panel,
+                border: Border.all(color: pal.rule, width: 1.0),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (w != null) ...[
+                    Icon(
+                      weatherIconData(w.iconKey),
+                      size: 14,
+                      color: pal.ink,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${w.temp.round()}°',
+                      style: EfMono.num(13, weight: FontWeight.w800, color: pal.ink),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 11,
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      color: pal.rule,
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 64),
+                      child: Text(
+                        w.city.replaceFirst('东莞', ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: pal.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Container(width: 6, height: 6, color: pal.signal),
+                  ] else ...[
+                    Icon(
+                      c.weatherLoading
+                          ? Icons.sync_sharp
+                          : Icons.cloud_queue_sharp,
+                      size: 14,
+                      color: pal.ink,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      c.weatherLoading ? tr.fetching : c.city.replaceFirst('东莞', ''),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: pal.ink,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  /// 核心 3 层景深舞台：Z1 破框立绘 + 左上 HUD 通讯提示条 + Z2 重叠透光毛玻璃打卡卡
-  Widget _buildLayeredHeroStage(
+  /// 裂隙焦点视觉舞台：高清官方佩丽卡立绘居右大尺寸呈现，左侧无遮挡极简状态 + 地理坐标
+  Widget _buildRiftHeroStage(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     AppController c,
-    String today,
     WorkRecord? rec,
     bool isRest,
     DayType dayType,
     RecordCalc? calc,
   ) {
-    final showMascot = c.mascotMode != 'minimal';
     final tr = S.of(context);
-    final (hudTag, hudMsg, hudColor) =
-        _dialogueForState(p, tr, c, rec, isRest, dayType, calc);
+    final (tag, msg, isActiveAccent) =
+        _conciseStatus(tr, c, rec, isRest, dayType, calc);
+    final latStr = '${c.cityInfo.lat.toStringAsFixed(2)}°N';
+    final lonStr = '${c.cityInfo.lon.toStringAsFixed(2)}°E';
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // Z1：右侧破框透明立绘（腰部以下渐隐，自然透出在 Z2 毛玻璃卡片之后）
-        if (showMascot)
-          Positioned(
-            right: c.mascotMode == 'endfield' ? -28 : -4,
-            top: c.mascotMode == 'endfield' ? -10 : 8,
-            child: IgnorePointer(
-              child: SizedBox(
-                width: c.mascotMode == 'endfield' ? 270 : 158,
-                height: c.mascotMode == 'endfield' ? 290 : 210,
-                child: ShaderMask(
-                  shaderCallback: (rect) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.white, Colors.white, Colors.transparent],
-                    stops: [0.0, 0.72, 1.0],
-                  ).createShader(rect),
-                  blendMode: BlendMode.dstIn,
-                  child: c.mascotMode == 'endfield'
-                      ? Image.asset(
-                          'assets/images/endfield-mascot.png',
-                          fit: BoxFit.contain,
-                          alignment: Alignment.topRight,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        )
-                      : ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
-                          child: Image.asset(
-                            'assets/images/steam-girl.png',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
-                        ),
+    return LayoutBuilder(
+      builder: (ctx, constraints) {
+        final w = constraints.maxWidth;
+        // 严格划分左 HUD 区与右立绘区，避免窄屏(360dp)武器尖端压住文字
+        final hudWidth = (w * 0.44).clamp(132.0, 172.0);
+        final artWidth = (w * 0.68).clamp(210.0, 290.0);
+
+        return SizedBox(
+          height: 226,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // 1. 裂隙斜向光带与工程十字准星底纹
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _RiftBackdropPainter(
+                      signal: pal.signal,
+                      rule: pal.rule,
+                      ink2: pal.ink2,
+                      isDark: pal.isDark,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-
-        // 前景纵深列：左侧 HUD 通讯气泡 + 下方 Z2 透光毛玻璃打卡卡
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(height: showMascot ? 18 : 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: showMascot
-                      ? MediaQuery.of(context).size.width * 0.56
-                      : double.infinity,
+              // 2. 官方超清裁切佩丽卡立绘（高画质采样，不裁头、不压字）
+              Positioned(
+                right: -14,
+                top: -4,
+                bottom: -6,
+                width: artWidth,
+                child: IgnorePointer(
+                  child: Image.asset(
+                    'assets/images/endfield-mascot.png',
+                    fit: BoxFit.contain,
+                    alignment: Alignment.centerRight,
+                    filterQuality: FilterQuality.high,
+                    isAntiAlias: true,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
-                child: GlassCard(
-                  radius: 18,
-                  blur: 14,
-                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              ),
+              // 3. 左侧极简无框状态 HUD（带极淡纸底保护，杜绝与武器尖端重叠发糊）
+              Positioned(
+                left: 0,
+                top: 14,
+                width: hudWidth,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(9, 6, 8, 6),
+                  decoration: BoxDecoration(
+                    color: pal.paper.withValues(alpha: 0.78),
+                    border: Border(
+                      left: BorderSide(
+                        color: isActiveAccent ? pal.signal : pal.ink,
+                        width: 2.5,
+                      ),
+                    ),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -313,50 +355,132 @@ class _HomePageState extends State<HomePage> {
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: BoxDecoration(
-                              color: hudColor,
-                              shape: BoxShape.circle,
-                            ),
+                            color: isActiveAccent ? pal.signal : pal.ink,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            hudTag,
-                            style: TextStyle(
-                              fontFamily: 'monospace',
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: hudColor,
-                              letterSpacing: 0.6,
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              tag,
+                              style: EfMono.tag(
+                                9.5,
+                                weight: FontWeight.w800,
+                                color: isActiveAccent && pal.isDark
+                                    ? pal.signal
+                                    : pal.ink2,
+                                letterSpacing: 1.0,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 4),
                       Text(
-                        hudMsg,
+                        msg,
                         style: TextStyle(
-                          fontSize: 12,
-                          height: 1.4,
-                          fontWeight: FontWeight.w600,
-                          color: p.ink,
+                          fontSize: 13.5,
+                          height: 1.28,
+                          fontWeight: FontWeight.w800,
+                          color: pal.ink,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // 4. 左下角地理坐标锚点（不覆盖立绘主体）
+              Positioned(
+                left: 0,
+                bottom: 12,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  color: pal.paper.withValues(alpha: 0.76),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '+ $latStr',
+                        style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.6),
+                      ),
+                      Text(
+                        '+ $lonStr',
+                        style: EfMono.tag(9, color: pal.ink2, letterSpacing: 0.6),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        '// ${c.city.replaceFirst('东莞', 'DG · ')}',
+                        style: EfMono.tag(
+                          8.5,
+                          weight: FontWeight.w800,
+                          color: pal.ink2,
+                          letterSpacing: 0.7,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-            SizedBox(height: showMascot ? 74 : 14),
-            // Z2：前景透光毛玻璃主打卡卡（叠在立绘下方，透出衣角与背光）
-            _buildPunchGlassCard(context, p, c, today, rec, isRest, dayType, calc),
-          ],
-        ),
-      ],
+            ],
+          ),
+        );
+      },
     );
   }
 
-  (String, String, Color) _dialogueForState(
-    GlassPalette p,
+  /// 极简纯仪表模式状态条（在设置中关闭佩丽卡立绘时展示）
+  Widget _buildMinimalStatusBar(
+    BuildContext context,
+    EndShiftColors pal,
+    AppController c,
+    WorkRecord? rec,
+    bool isRest,
+    DayType dayType,
+    RecordCalc? calc,
+  ) {
+    final tr = S.of(context);
+    final (tag, msg, isActiveAccent) =
+        _conciseStatus(tr, c, rec, isRest, dayType, calc);
+
+    return EfBox(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 28,
+            color: isActiveAccent ? pal.signal : pal.ink,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '// $tag',
+                  style: EfMono.tag(9, color: pal.ink2, letterSpacing: 1.0),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  msg,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: pal.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  (String, String, bool) _conciseStatus(
     S tr,
     AppController c,
     WorkRecord? rec,
@@ -365,68 +489,34 @@ class _HomePageState extends State<HomePage> {
     RecordCalc? calc,
   ) {
     if (isRest) {
-      return (
-        'STATUS // REST DAY',
-        tr.en
-            ? 'Rest day active. Recharge well — no clock-in required.'
-            : '今日已标记休息，安心充电放松，无需打卡。',
-        p.mintAccent,
-      );
+      return (tr.statusRest, tr.heroStatusRest(), false);
     }
     if (rec == null) {
-      if (dayType == DayType.workday) {
-        return (
-          'STANDBY // ${c.settings.shiftAMIn}',
-          tr.en
-              ? 'Auto clock-in starts at ${c.settings.shiftAMIn}, or start manually anytime.'
-              : '到 ${c.settings.shiftAMIn} 将自动开始计时，也可以现在手动打卡。',
-          p.primary,
-        );
-      }
-      return (
-        'OFF DUTY // ${tr.dayTypeLabel(dayType)}',
-        tr.en
-            ? 'Today is ${tr.dayTypeLabel(dayType)}. Start manually if logging OT.'
-            : '今天是${dayType.label}，好好享受假期；若需加班可手动开始。',
-        p.secondary,
-      );
+      return (tr.statusStandby, tr.heroStatusStandby(c.settings.shiftAMIn), false);
     }
     if (rec.outTime == null) {
       final ot = calc?.otMinutes ?? 0;
       if (ot > 0) {
         return (
-          'PROTOCOL // OT ×${c.settings.weekdayRate}',
-          tr.en
-              ? 'Logged ${Pay.durationText(ot)} OT. Wrap up safely when ready.'
-              : '已有效加班 ${Pay.durationText(ot)}，辛苦了，收工路上记得注意安全。',
-          p.otAccent,
+          tr.statusOvertime,
+          tr.heroStatusOvertime(rec.inTime ?? c.settings.shiftAMIn, Pay.durationText(ot)),
+          true,
         );
       }
-      return (
-        'SHIFT // ON DUTY',
-        tr.en
-            ? 'On shift since ${rec.inTime}. All metrics nominal.'
-            : '${rec.inTime} 已到岗，当前平稳推进中，保持节奏。',
-        p.primary,
-      );
+      return (tr.statusWorking, tr.heroStatusWorking(rec.inTime ?? c.settings.shiftAMIn), true);
     }
     final ot = calc?.otMinutes ?? 0;
     return (
-      'SHIFT // COMPLETE',
-      tr.en
-          ? (ot > 0
-              ? 'Shift complete! Earned ${Pay.money(calc!.pay)} OT pay.'
-              : 'Shift complete on schedule. Have a restful evening.')
-          : (ot > 0
-              ? '今日已收工！收获加班费 ${Pay.money(calc!.pay)}，好好休息吧。'
-              : '今日准点收工，辛苦了，祝今晚好梦。'),
-      p.mintAccent,
+      tr.statusDone,
+      tr.heroStatusDone(rec.inTime ?? c.settings.shiftAMIn, rec.outTime!),
+      ot > 0,
     );
   }
 
-  Widget _buildPunchGlassCard(
+  /// 核心主面板：视觉 C 位为「今日累计工时（HH:MM）」与「今日加班收益（¥XX.XX）」
+  Widget _buildCoreShiftPanel(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     AppController c,
     String today,
     WorkRecord? rec,
@@ -440,151 +530,165 @@ class _HomePageState extends State<HomePage> {
     final otMin = calc?.otMinutes ?? 0;
     final normalMin = (workedMin - otMin) > 0 ? (workedMin - otMin) : 0;
 
-    final hm = '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}';
-    final sec = Pay.pad2(_now.second);
+    final workedHHMM =
+        '${Pay.pad2(workedMin ~/ 60)}:${Pay.pad2(workedMin % 60)}';
+    final otPayStr = Pay.money(calc?.pay ?? 0);
 
-    String statusPill;
-    Color statusColor;
+    String statusStamp;
+    bool statusHighlight = false;
     if (isRest) {
-      statusPill = tr.statusRest;
-      statusColor = p.mintAccent;
+      statusStamp = tr.statusRest;
     } else if (rec == null) {
-      statusPill = tr.statusStandby;
-      statusColor = p.inkSoft;
+      statusStamp = tr.statusStandby;
     } else if (rec.outTime == null) {
-      statusPill = otMin > 0 ? tr.statusOvertime : tr.statusWorking;
-      statusColor = otMin > 0 ? p.otAccent : p.primary;
+      statusStamp = otMin > 0 ? tr.statusOvertime : tr.statusWorking;
+      statusHighlight = true;
     } else {
-      statusPill = tr.statusDone;
-      statusColor = p.mintAccent;
+      statusStamp = tr.statusDone;
     }
 
     final topInfo = rec == null
-        ? '${tr.en ? 'SHIFT' : '班次'} ${c.settings.shiftAMIn}–${c.settings.shiftPMOut} · 24H'
+        ? 'SHIFT ${c.settings.shiftAMIn}–${c.settings.shiftPMOut}'
         : rec.outTime == null
-            ? '${rec.inTime} ${tr.en ? 'IN' : '上班'} · ${tr.en ? 'BRK' : '午休'} ${rec.breakMin ?? Pay.shiftBreakMinutes(c.settings)}m'
-            : '${rec.inTime} → ${rec.outTime} · 24H';
+            ? 'IN ${rec.inTime} · BRK ${rec.breakMin ?? Pay.shiftBreakMinutes(c.settings)}M'
+            : '${rec.inTime} → ${rec.outTime}';
 
-    return GlassCard(
-      radius: 26,
-      blur: 20,
-      padding: const EdgeInsets.all(18),
+    return EfBox(
+      showTopAccent: true,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                topInfo,
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: p.inkSoft,
+              Expanded(
+                child: Text(
+                  '// $topInfo',
+                  style: EfMono.tag(10, color: pal.ink2, letterSpacing: 0.9),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: p.isDark ? 0.20 : 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.38)),
+                  color: statusHighlight ? pal.signal : Colors.transparent,
+                  border: Border.all(
+                    color: statusHighlight ? pal.signal : pal.ink,
+                    width: 1.0,
+                  ),
                 ),
                 child: Text(
-                  statusPill,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: statusColor,
+                  statusStamp,
+                  style: EfMono.tag(
+                    10,
+                    weight: FontWeight.w800,
+                    color: statusHighlight ? pal.onSignal : pal.ink,
+                    letterSpacing: 0.6,
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    hm,
-                    style: TextStyle(
-                      fontSize: 42,
-                      fontWeight: FontWeight.w900,
-                      color: p.ink,
-                      letterSpacing: -1,
-                      height: 1.0,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  Text(
-                    ':$sec',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: p.inkSoft,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(tr.todayHours, style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
-                  const SizedBox(height: 2),
-                  Text(
-                    Pay.durationText(workedMin),
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: otMin > 0 ? p.otAccent : p.ink,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          GlassWorkProgressBar(
-            normalMinutes: normalMin,
-            otMinutes: otMin,
-            targetMinutes: stdMin,
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'STD ${Pay.durationText(stdMin)}',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: p.inkSoft,
-                ),
-              ),
-              Text(
-                otMin > 0
-                    ? 'OT +${Pay.durationText(otMin)} · ${Pay.money(calc!.pay)}'
-                    : 'OT 0h00 · ${Pay.pad2(c.settings.otStartMin ~/ 60)}:${Pay.pad2(c.settings.otStartMin % 60)}+',
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  color: otMin > 0 ? p.otAccent : p.inkSoft,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          _buildActionRow(context, p, tr, c, today, rec, isRest),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                flex: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.todayHours,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: pal.ink2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        workedHHMM,
+                        style: EfMono.num(
+                          46,
+                          weight: FontWeight.w900,
+                          color: pal.ink,
+                          height: 0.98,
+                          letterSpacing: -1.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 52,
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                color: pal.rule,
+              ),
+              Expanded(
+                flex: 5,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr.todayOtPay,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: pal.ink2,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: (calc?.pay ?? 0) > 0
+                            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                            : EdgeInsets.zero,
+                        color: (calc?.pay ?? 0) > 0 ? pal.signal : null,
+                        child: Text(
+                          otPayStr,
+                          style: EfMono.num(
+                            30,
+                            weight: FontWeight.w900,
+                            color: (calc?.pay ?? 0) > 0 ? pal.onSignal : pal.ink,
+                            height: 1.05,
+                            letterSpacing: -0.8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      otMin > 0
+                          ? '${tr.validOt} ${Pay.durationText(otMin)}'
+                          : tr.t('Unit ${c.settings.otUnitMin}m',
+                              '每满 ${c.settings.otUnitMin} 分钟计',
+                              '每滿 ${c.settings.otUnitMin} 分鐘計'),
+                      style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.4),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          EfSteppedWorkBar(
+            normalMinutes: normalMin,
+            otMinutes: otMin,
+            targetMinutes: stdMin,
+          ),
+          const SizedBox(height: 16),
+          _buildActionRow(context, pal, tr, c, today, rec, isRest),
         ],
       ),
     );
@@ -592,7 +696,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildActionRow(
     BuildContext context,
-    GlassPalette p,
+    EndShiftColors pal,
     S tr,
     AppController c,
     String today,
@@ -600,9 +704,11 @@ class _HomePageState extends State<HomePage> {
     bool isRest,
   ) {
     if (isRest) {
-      return GlassSubButton(
+      return EfChamferButton(
         label: tr.btnCancelRest,
-        icon: Icons.self_improvement_rounded,
+        icon: Icons.work_outline_sharp,
+        style: EfActionStyle.secondary,
+        height: 46,
         onTap: () => c.toggleRestDay(today),
       );
     }
@@ -611,18 +717,21 @@ class _HomePageState extends State<HomePage> {
         children: [
           Expanded(
             flex: 3,
-            child: GlassSubButton(
+            child: EfChamferButton(
               label: tr.btnDoneToday,
-              icon: Icons.check_circle_outline_rounded,
-              textColor: p.mintAccent,
+              icon: Icons.check_sharp,
+              style: EfActionStyle.secondary,
+              height: 46,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             flex: 1,
-            child: GlassSubButton(
+            child: EfChamferButton(
               label: tr.edit,
+              style: EfActionStyle.primary,
+              height: 46,
               onTap: () => showRecordEditorSheet(context, c, record: rec),
             ),
           ),
@@ -634,17 +743,21 @@ class _HomePageState extends State<HomePage> {
         children: [
           Expanded(
             flex: 3,
-            child: GlassGradientButton(
+            child: EfChamferButton(
               label: tr.btnClockIn,
-              icon: Icons.play_arrow_rounded,
+              icon: Icons.play_arrow_sharp,
+              style: EfActionStyle.primary,
+              height: 46,
               onTap: () => c.punchInNow(),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
             flex: 1,
-            child: GlassSubButton(
+            child: EfChamferButton(
               label: tr.rest,
+              style: EfActionStyle.secondary,
+              height: 46,
               onTap: () => c.toggleRestDay(today),
             ),
           ),
@@ -655,17 +768,21 @@ class _HomePageState extends State<HomePage> {
       children: [
         Expanded(
           flex: 3,
-          child: GlassGradientButton(
+          child: EfChamferButton(
             label: tr.btnClockOut,
-            icon: Icons.wb_twilight_rounded,
-            onTap: () => _showConfirmDialog(context, p, tr, c),
+            icon: Icons.stop_sharp,
+            style: EfActionStyle.primary,
+            height: 46,
+            onTap: () => _showConfirmDialog(context, pal, tr, c),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
         Expanded(
           flex: 1,
-          child: GlassSubButton(
+          child: EfChamferButton(
             label: tr.rest,
+            style: EfActionStyle.secondary,
+            height: 46,
             onTap: () => c.toggleRestDay(today),
           ),
         ),
@@ -673,178 +790,118 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildDualMetrics(
-    GlassPalette p,
-    AppController c,
-    RecordCalc? calc,
-    Summary summary,
-  ) {
-    final tr = S.of(context);
-    final dedEnabled = c.settings.deduction.enabled;
-    return Row(
-      children: [
-        Expanded(
-          child: GlassCard(
-            radius: 20,
-            padding: const EdgeInsets.all(15),
-            onTap: () => c.setTab(1),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr.todayOtPay, style: TextStyle(fontSize: 11.5, color: p.inkSoft)),
-                const SizedBox(height: 6),
-                Text(
-                  Pay.money(calc?.pay ?? 0),
-                  style: TextStyle(
-                    fontSize: 21,
-                    fontWeight: FontWeight.w900,
-                    color: (calc?.pay ?? 0) > 0 ? p.otAccent : p.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  calc != null && calc.otMinutes > 0
-                      ? '${tr.validOt} ${Pay.durationText(calc.otMinutes)}'
-                      : (tr.en
-                          ? 'Per ${c.settings.otUnitMin}m block'
-                          : '每满 ${c.settings.otUnitMin} 分钟计'),
-                  style: TextStyle(fontSize: 10.5, color: p.inkSoft),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: GlassCard(
-            radius: 20,
-            padding: const EdgeInsets.all(15),
-            onTap: () => c.setTab(2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  dedEnabled ? tr.monthNetEst : tr.monthGrossEst,
-                  style: TextStyle(fontSize: 11.5, color: p.inkSoft),
-                ),
-                const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    Pay.money(dedEnabled ? summary.netPay : summary.totalGross),
-                    style: TextStyle(
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                      color: dedEnabled ? p.mintAccent : p.primary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  dedEnabled ? tr.includesDgTax : tr.tapForBreakdown,
-                  style: TextStyle(fontSize: 10.5, color: p.inkSoft),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildMonthlyOverviewCard(
-    GlassPalette p,
+  Widget _buildMonthlyOverviewPanel(
+    BuildContext context,
+    EndShiftColors pal,
     AppController c,
     Summary summary,
     PaySettings s,
   ) {
     final tr = S.of(context);
-    return GlassCard(
-      radius: 20,
-      padding: const EdgeInsets.all(15),
+    final dedEnabled = s.deduction.enabled;
+
+    return EfBox(
+      padding: const EdgeInsets.all(16),
       onTap: () => c.setTab(2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(
+          EfSectionHeader(
+            en: 'MONTHLY TELEMETRY // ${summary.month}',
             title: tr.monthOverview,
-            code: summary.month,
-            trailing: Icon(Icons.arrow_forward_ios_rounded, size: 13, color: p.inkSoft),
+            trailing: Icon(Icons.chevron_right_sharp, size: 18, color: pal.ink2),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: _miniItem(
-                  p,
-                  tr.attendanceDays,
-                  tr.en ? '${summary.totals.days} d' : '${summary.totals.days} 天',
-                  p.ink,
-                ),
-              ),
-              Expanded(
-                child: _miniItem(
-                  p,
-                  tr.totalOt,
-                  Pay.durationText(summary.totals.otMinutes),
-                  p.otAccent,
-                ),
-              ),
-              Expanded(
-                child: _miniItem(
-                  p,
-                  tr.otHourlyRate,
-                  '${Pay.money(Pay.hourlyRate(s))}/h',
-                  p.primary,
-                ),
-              ),
-            ],
+          const SizedBox(height: 10),
+          EfIndexedRow(
+            index: 1,
+            label: dedEnabled ? tr.monthNetEst : tr.monthGrossEst,
+            subtitle: dedEnabled ? tr.includesDgTax : tr.tapForBreakdown,
+            value: Pay.money(dedEnabled ? summary.netPay : summary.totalGross),
+            highlight: true,
+          ),
+          EfIndexedRow(
+            index: 2,
+            label: tr.attendanceDays,
+            value: tr.en ? '${summary.totals.days} d' : '${summary.totals.days} 天',
+          ),
+          EfIndexedRow(
+            index: 3,
+            label: tr.totalOt,
+            value: Pay.durationText(summary.totals.otMinutes),
+          ),
+          EfIndexedRow(
+            index: 4,
+            label: tr.otHourlyRate,
+            value: '${Pay.money(Pay.hourlyRate(s))}/h',
           ),
         ],
       ),
     );
   }
 
-  Widget _miniItem(GlassPalette p, String label, String value, Color color) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: TextStyle(fontSize: 10.5, color: p.inkSoft)),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14.5,
-            fontWeight: FontWeight.w800,
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
+  /// 哲人名言卡（纯英文 / 原文，点击随机切换）
+  Widget _buildPhilosopherQuote(
+    BuildContext context,
+    EndShiftColors pal,
+    AppController c,
+  ) {
+    final tr = S.of(context);
+    final q = c.footQuote;
+    if (q.text.isEmpty) return const SizedBox.shrink();
 
-  Widget _buildFootQuote(GlassPalette p, AppController c) {
-    if (c.footQuote.text.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Text(
-        '“${c.footQuote.text}” — ${c.footQuote.author}',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 11,
-          color: p.inkSoft.withValues(alpha: 0.8),
-          fontStyle: FontStyle.italic,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: c.cycleQuote,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: pal.panel,
+          border: Border.all(color: pal.rule, width: 1.0),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '// APHORISM',
+                  style: EfMono.tag(8.5, color: pal.ink2, letterSpacing: 1.2),
+                ),
+                Text(
+                  tr.tapNextQuote,
+                  style: EfMono.tag(8.5, color: pal.ink2, letterSpacing: 0.8),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '“${q.text}”',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontStyle: FontStyle.italic,
+                color: pal.ink,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              q.source != null ? '— ${q.author}, ${q.source}' : '— ${q.author}',
+              style: EfMono.tag(9.5, color: pal.ink2, letterSpacing: 0.4),
+            ),
+          ],
         ),
       ),
     );
   }
 
   void _showConfirmDialog(
-      BuildContext context, GlassPalette p, S tr, AppController c) {
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+  ) {
     final rec = c.todayRecord();
     if (rec == null) return;
     final hm = '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}';
@@ -866,49 +923,63 @@ class _HomePageState extends State<HomePage> {
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        backgroundColor: p.sheetBg,
+        backgroundColor: pal.panel,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: BorderSide(color: p.glassBorder),
+          borderRadius: BorderRadius.zero,
+          side: BorderSide(color: pal.ink, width: 1.0),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                tr.confirmClockOutTitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: p.ink,
-                ),
+              EfSectionHeader(
+                en: 'CONFIRM // CLOCK OUT',
+                title: tr.confirmClockOutTitle,
+              ),
+              const SizedBox(height: 14),
+              EfIndexedRow(
+                index: 1,
+                label: tr.punchSpan,
+                value: '${rec.inTime} → $hm',
+              ),
+              EfIndexedRow(
+                index: 2,
+                label: tr.todayHours,
+                value: Pay.durationText(calc.minutes),
+              ),
+              EfIndexedRow(
+                index: 3,
+                label: tr.validOt,
+                value: Pay.durationText(calc.otMinutes),
+              ),
+              EfIndexedRow(
+                index: 4,
+                label: tr.todayOtPay,
+                value: Pay.money(calc.pay),
+                highlight: calc.pay > 0,
               ),
               const SizedBox(height: 16),
-              _infoRow(p, tr.punchSpan, '${rec.inTime} → $hm'),
-              _infoRow(p, tr.todayHours, Pay.durationText(calc.minutes)),
-              _infoRow(p, tr.validOt, Pay.durationText(calc.otMinutes)),
-              _infoRow(p, tr.todayOtPay, Pay.money(calc.pay), highlight: true),
-              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
-                    child: GlassSubButton(
+                    child: EfChamferButton(
                       label: tr.waitABit,
-                      height: 44,
+                      style: EfActionStyle.secondary,
+                      height: 42,
                       onTap: () => Navigator.pop(ctx),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
-                    flex: 2,
-                    child: GlassGradientButton(
+                    child: EfChamferButton(
                       label: tr.confirmClockOutBtn,
-                      height: 44,
+                      style: EfActionStyle.primary,
+                      height: 42,
                       onTap: () {
                         Navigator.pop(ctx);
+                        // 静默打卡与后台 WebDAV 同步，不弹多余同步提醒
                         c.punchOut();
                       },
                     ),
@@ -921,25 +992,60 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
 
-  Widget _infoRow(GlassPalette p, String label, String value, {bool highlight = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(color: p.inkSoft, fontSize: 13)),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-              color: highlight ? p.otAccent : p.ink,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+/// 首页裂隙斜向光带 + 工程十字准星背景绘制器
+class _RiftBackdropPainter extends CustomPainter {
+  final Color signal;
+  final Color rule;
+  final Color ink2;
+  final bool isDark;
+
+  const _RiftBackdropPainter({
+    required this.signal,
+    required this.rule,
+    required this.ink2,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 裂隙斜向色带（从右上方斜切至中下部，烘托佩丽卡焦点）
+    final slashPath = Path()
+      ..moveTo(size.width * 0.34, size.height)
+      ..lineTo(size.width * 0.56, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height * 0.78)
+      ..close();
+
+    final fillPaint = Paint()
+      ..color = signal.withValues(alpha: isDark ? 0.08 : 0.14)
+      ..style = PaintingStyle.fill;
+    canvas.drawPath(slashPath, fillPaint);
+
+    // 1.5px 锋利裂隙主斜线
+    final beamPaint = Paint()
+      ..color = signal.withValues(alpha: isDark ? 0.65 : 0.85)
+      ..strokeWidth = 1.5;
+    canvas.drawLine(
+      Offset(size.width * 0.34, size.height),
+      Offset(size.width * 0.56, 0),
+      beamPaint,
     );
+
+    // 细微辅助工程十字准星
+    final crossPaint = Paint()
+      ..color = rule
+      ..strokeWidth = 1.0;
+    final cx = size.width * 0.43;
+    final cy = size.height * 0.52;
+    canvas.drawLine(Offset(cx - 10, cy), Offset(cx + 10, cy), crossPaint);
+    canvas.drawLine(Offset(cx, cy - 10), Offset(cx, cy + 10), crossPaint);
   }
+
+  @override
+  bool shouldRepaint(covariant _RiftBackdropPainter oldDelegate) =>
+      oldDelegate.signal != signal ||
+      oldDelegate.rule != rule ||
+      oldDelegate.isDark != isDark;
 }

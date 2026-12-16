@@ -1,9 +1,10 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'theme.dart';
 import 'app_controller.dart';
+import 'ef/marks.dart';
+import 'ef/tokens.dart';
 import 'logic/i18n.dart';
 import 'pages/home_page.dart';
 import 'pages/records_page.dart';
@@ -43,20 +44,26 @@ class _HourCatAppState extends State<HourCatApp> {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
+        final activeTheme = AppTheme.forVariant(_controller.themeVariant);
+
         return MaterialApp(
           title: S.appName,
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.light,
-          darkTheme: AppTheme.dark,
-          themeMode: _controller.themeMode,
+          theme: activeTheme,
+          darkTheme: activeTheme,
+          themeMode: ThemeMode.light,
           locale: _controller.appLocale,
-          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          supportedLocales: const [
+            Locale('en', 'US'),
+            Locale('zh', 'CN'),
+            Locale('zh', 'TW'),
+          ],
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          // 全局强制 24 小时制（所有时间选择器与显示均不出现 AM/PM）
+          // 全局强制 24 小时制
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
             child: child ?? const SizedBox.shrink(),
@@ -74,26 +81,31 @@ class RootPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
+    final c = EndShiftColors.of(context);
     final overlay = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Colors.transparent,
-      statusBarIconBrightness: p.isDark ? Brightness.light : Brightness.dark,
-      statusBarBrightness: p.isDark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: c.panel,
+      statusBarIconBrightness: c.isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: c.isDark ? Brightness.dark : Brightness.light,
       systemNavigationBarIconBrightness:
-          p.isDark ? Brightness.light : Brightness.dark,
+          c.isDark ? Brightness.light : Brightness.dark,
     );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlay,
       child: !controller.loaded
           ? Scaffold(
-              backgroundColor: p.bgGradient.first,
-              body: const Center(child: CircularProgressIndicator()),
+              backgroundColor: c.paper,
+              body: Center(
+                child: CircularProgressIndicator(
+                  color: c.isDark ? c.signal : c.ink,
+                  strokeWidth: 2,
+                ),
+              ),
             )
           : Scaffold(
-              extendBody: true,
-              backgroundColor: Colors.transparent,
+              extendBody: false,
+              backgroundColor: c.paper,
               body: IndexedStack(
                 index: controller.tabIndex,
                 children: [
@@ -103,102 +115,79 @@ class RootPage extends StatelessWidget {
                   SettingsPage(controller: controller),
                 ],
               ),
-              bottomNavigationBar: _buildFloatingGlassDock(context, p),
+              bottomNavigationBar: _buildIndustrialBottomBar(context, c),
             ),
     );
   }
 
-  /// 底部悬浮毛玻璃胶囊导航栏（Floating Glass Pill Dock）
-  Widget _buildFloatingGlassDock(BuildContext context, GlassPalette p) {
+  /// 固定式终末地工业底栏（含底部 SafeArea + 1px 顶线 + 选中项单亮色切角）
+  Widget _buildIndustrialBottomBar(BuildContext context, EndShiftColors c) {
     final tr = S.of(context);
     final items = [
-      (Icons.schedule_outlined, Icons.schedule_rounded, tr.navClock),
-      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, tr.navLogs),
-      (Icons.bar_chart_outlined, Icons.bar_chart_rounded, tr.navStats),
-      (Icons.settings_outlined, Icons.settings_rounded, tr.navSettings),
+      ('01', 'CLOCK', tr.navClock),
+      ('02', 'LOGS', tr.navLogs),
+      ('03', 'STATS', tr.navStats),
+      ('04', 'SETUP', tr.navSettings),
     ];
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            boxShadow: [
-              BoxShadow(
-                color: p.glassShadow,
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                decoration: BoxDecoration(
-                  color: p.glassFillStrong,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: p.glassBorder, width: 1.0),
-                ),
-                child: Row(
-                  children: List.generate(items.length, (i) {
-                    final selected = controller.tabIndex == i;
-                    final (icon, activeIcon, label) = items[i];
-                    return Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => controller.setTab(i),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          curve: Curves.easeOutCubic,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          decoration: BoxDecoration(
-                            gradient: selected
-                                ? LinearGradient(colors: p.ctaGradient)
-                                : null,
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: selected
-                                ? [
-                                    BoxShadow(
-                                      color: p.primary.withValues(alpha: 0.30),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                selected ? activeIcon : icon,
-                                size: 19,
-                                color: selected ? Colors.white : p.inkSoft,
-                              ),
-                              if (selected) ...[
-                                const SizedBox(width: 5),
-                                Text(
-                                  label,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
-                            ],
+    return Container(
+      decoration: BoxDecoration(
+        color: c.panel,
+        border: Border(top: BorderSide(color: c.rule, width: 1.0)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Row(
+            children: List.generate(items.length, (i) {
+              final selected = controller.tabIndex == i;
+              final (idx, en, label) = items[i];
+              return Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => controller.setTab(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    curve: Ef.mech,
+                    height: 48,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: selected
+                        ? ShapeDecoration(
+                            color: c.signal,
+                            shape: efCut(br: Ef.cutSmall),
+                          )
+                        : const BoxDecoration(color: Colors.transparent),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$idx // $en',
+                          style: EfMono.tag(
+                            8.5,
+                            weight: FontWeight.w800,
+                            color: selected ? c.onSignal : c.ink2,
+                            letterSpacing: 0.7,
                           ),
                         ),
-                      ),
-                    );
-                  }),
+                        const SizedBox(height: 1),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: EfType.ui(
+                            12.5,
+                            weight: selected ? 700 : 500,
+                            color: selected ? c.onSignal : c.ink,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            }),
           ),
         ),
       ),

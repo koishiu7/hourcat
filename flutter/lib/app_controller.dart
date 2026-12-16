@@ -1,4 +1,4 @@
-/// 工时娘 · 应用状态管理（ChangeNotifier）
+/// EndShift v3.2 · Application State Controller (ChangeNotifier)
 library;
 
 import 'package:flutter/material.dart';
@@ -8,6 +8,8 @@ import 'logic/store.dart';
 import 'logic/calendar.dart';
 import 'logic/weather.dart';
 import 'logic/quotes.dart';
+import 'logic/expense.dart';
+import 'logic/webdav.dart';
 
 class AppController extends ChangeNotifier {
   AppState _state = AppState(
@@ -15,6 +17,7 @@ class AppController extends ChangeNotifier {
     records: [],
     month: '',
     restDays: {},
+    expenses: [],
   );
 
   bool _loaded = false;
@@ -22,34 +25,134 @@ class AppController extends ChangeNotifier {
   Weather? weather;
   bool weatherLoading = false;
   String? weatherError;
-  Quote topQuote = const Quote('', '');
-  Quote footQuote = const Quote('', '');
+  Quote topQuote = quotes.first;
+  Quote footQuote = quotes.length > 1 ? quotes[1] : quotes.first;
 
   int tabIndex = 0;
-  ThemeMode themeMode = ThemeMode.system;
-  String mascotMode = 'endfield'; // endfield / classic / minimal
-  String langMode = 'system'; // system / zh / en
+  String themeVariant = 'standard'; // standard / nightshift / redline
+  String mascotMode = 'endfield'; // endfield / minimal
+  String langMode = 'en'; // en (default) / zh / zh_TW
+  String regionPreset = 'dongguan'; // dongguan / general / custom
+
+  WebDavConfig webDavConfig = const WebDavConfig();
+  bool webDavSyncing = false;
+  String? webDavLastStatus;
 
   AppState get state => _state;
   bool get loaded => _loaded;
   PaySettings get settings => _state.settings;
   List<WorkRecord> get records => _state.records;
+  List<ExpenseRecord> get expenses => _state.expenses;
   String get city => cityInfo.name;
+  bool get showHeroArt => mascotMode != 'minimal';
+
+  ThemeMode get themeMode {
+    if (themeVariant == 'nightshift' || themeVariant == 'redline') {
+      return ThemeMode.dark;
+    }
+    return ThemeMode.light;
+  }
 
   Future<void> init() async {
     _state = await Store.load();
     cityInfo = await Store.loadCityInfo();
     weather = await Store.loadCachedWeather(cityInfo.name);
-    themeMode = _parseThemeMode(await Store.loadThemeMode());
+    themeVariant = _normalizeThemeVariant(await Store.loadThemeMode());
     mascotMode = await Store.loadMascotMode();
-    langMode = await Store.loadLangMode();
+    langMode = _normalizeLangMode(await Store.loadLangMode());
+    webDavConfig = await Store.loadWebDavConfig();
+    regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+
     final r1 = randomQuote();
     topQuote = r1;
     footQuote = randomQuoteExcluding(r1);
     _loaded = true;
     notifyListeners();
+
     _autoStartCheck();
     refreshWeather();
+
+    // Silent background pull-merge on launch if WebDAV auto-sync is configured
+    if (webDavConfig.enabled && webDavConfig.autoSync && webDavConfig.isConfigured) {
+      syncWebDavPullMerge(silent: true);
+    }
+  }
+
+  static String _normalizeThemeVariant(String raw) {
+    switch (raw) {
+      case 'nightshift':
+      case 'dark':
+        return 'nightshift';
+      case 'redline':
+        return 'redline';
+      default:
+        return 'standard';
+    }
+  }
+
+  static String _normalizeLangMode(String raw) {
+    if (raw == 'zh' || raw == 'zh_CN') return 'zh';
+    if (raw == 'zh_TW' || raw == 'tw') return 'zh_TW';
+    return 'en';
+  }
+
+  static String _inferRegionPreset(ContributionBaseMode mode) {
+    switch (mode) {
+      case ContributionBaseMode.dongguanMin:
+        return 'dongguan';
+      case ContributionBaseMode.actualSalary:
+        return 'general';
+      case ContributionBaseMode.custom:
+        return 'custom';
+    }
+  }
+
+  void cycleQuote() {
+    footQuote = randomQuoteExcluding(footQuote);
+    notifyListeners();
+  }
+
+  /// 当前是否处于正在进行的加班时段
+  bool isOvertimeActiveNow([DateTime? now]) {
+    final t = now ?? DateTime.now();
+    final today = Pay.dateKey(t);
+    if (isRestDay(today)) return false;
+    final rec = recordForDate(today);
+    if (rec == null || rec.outTime != null) return false;
+    final hm = '${Pay.pad2(t.hour)}:${Pay.pad2(t.minute)}';
+    final calc = Pay.calcRecord(
+      WorkRecord(
+        id: rec.id,
+        date: rec.date,
+        inTime: rec.inTime,
+        outTime: hm,
+        breakMin: rec.breakMin,
+        otStartMin: rec.otStartMin,
+        dayType: rec.dayType,
+        auto: rec.auto,
+      ),
+      _state.settings,
+      dayTypeResolver: CalendarData.typeOf,
+    );
+    return calc.otMinutes > 0;
+  }
+
+  void setRegionPreset(String preset) {
+    regionPreset = preset;
+    final d = _state.settings.deduction;
+    ContributionBaseMode nextMode = d.baseMode;
+    if (preset == 'dongguan') {
+      nextMode = ContributionBaseMode.dongguanMin;
+    } else if (preset == 'general') {
+      nextMode = ContributionBaseMode.actualSalary;
+    } else if (preset == 'custom') {
+      nextMode = ContributionBaseMode.custom;
+    }
+    _state.settings = _state.settings.copyWith(
+      deduction: d.copyWith(baseMode: nextMode),
+    );
+    save();
+    notifyListeners();
   }
 
   void setTab(int i) {
@@ -57,28 +160,40 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setThemeMode(ThemeMode mode) async {
-    themeMode = mode;
+  Future<void> setThemeVariant(String variant) async {
+    themeVariant = _normalizeThemeVariant(variant);
     notifyListeners();
-    await Store.saveThemeMode(_themeModeToString(mode));
+    await Store.saveThemeMode(themeVariant);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == ThemeMode.dark) {
+      await setThemeVariant('nightshift');
+    } else {
+      await setThemeVariant('standard');
+    }
+  }
+
+  Future<void> setShowHeroArt(bool show) async {
+    mascotMode = show ? 'endfield' : 'minimal';
+    notifyListeners();
+    await Store.saveMascotMode(mascotMode);
   }
 
   Future<void> setMascotMode(String mode) async {
-    mascotMode = mode;
-    notifyListeners();
-    await Store.saveMascotMode(mode);
+    await setShowHeroArt(mode != 'minimal');
   }
 
   Future<void> setLangMode(String mode) async {
-    langMode = mode;
+    langMode = _normalizeLangMode(mode);
     notifyListeners();
-    await Store.saveLangMode(mode);
+    await Store.saveLangMode(langMode);
   }
 
-  Locale? get appLocale {
+  Locale get appLocale {
     if (langMode == 'zh') return const Locale('zh', 'CN');
-    if (langMode == 'en') return const Locale('en', 'US');
-    return null;
+    if (langMode == 'zh_TW') return const Locale('zh', 'TW');
+    return const Locale('en', 'US');
   }
 
   /// 将各种日期输入规范化为 YYYY-MM-DD（非法返回 null）
@@ -93,23 +208,6 @@ class AppController extends ChangeNotifier {
     final dt = DateTime(y, mo, d);
     if (dt.year != y || dt.month != mo || dt.day != d) return null;
     return '${dt.year}-${Pay.pad2(dt.month)}-${Pay.pad2(dt.day)}';
-  }
-
-  static ThemeMode _parseThemeMode(String raw) {
-    if (raw == 'light') return ThemeMode.light;
-    if (raw == 'dark') return ThemeMode.dark;
-    return ThemeMode.system;
-  }
-
-  static String _themeModeToString(ThemeMode mode) {
-    switch (mode) {
-      case ThemeMode.light:
-        return 'light';
-      case ThemeMode.dark:
-        return 'dark';
-      case ThemeMode.system:
-        return 'system';
-    }
   }
 
   /// 切换月份（支持 delta = -1 / +1）
@@ -127,12 +225,10 @@ class AppController extends ChangeNotifier {
     setMonth('$year-${Pay.pad2(mon)}');
   }
 
-  /// 回到当前月
   void jumpToCurrentMonth() {
     setMonth(Pay.monthKey(DateTime.now()));
   }
 
-  /// 今天是否休息
   bool isRestDay(String date) => _state.restDays.contains(date);
 
   void toggleRestDay(String date) {
@@ -150,7 +246,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 获取某天的记录
   WorkRecord? recordForDate(String date) {
     for (final r in _state.records) {
       if (r.date == date) return r;
@@ -158,10 +253,8 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// 今天的记录
   WorkRecord? todayRecord() => recordForDate(Pay.dateKey(DateTime.now()));
 
-  /// 自动上班：到点且当天无记录则自动记上班中
   void _autoStartCheck() {
     final today = Pay.dateKey(DateTime.now());
     if (isRestDay(today)) return;
@@ -188,7 +281,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 手动开始上班（支持周末/节假日加班或提前到岗）
   Future<void> punchInNow() async {
     final today = Pay.dateKey(DateTime.now());
     if (todayRecord() != null) return;
@@ -215,7 +307,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 打卡（下班）
   Future<void> punchOut() async {
     WorkRecord? rec = todayRecord();
     if (rec == null) {
@@ -251,7 +342,6 @@ class AppController extends ChangeNotifier {
     _state.records.add(rec);
   }
 
-  /// 新增或更新记录（自动规范化日期、覆盖同日旧记录、清除同日休息标记并同步月份）
   void upsertRecord(WorkRecord rec, {bool replaceSameDate = true}) {
     final normDate = normalizeDateKey(rec.date) ?? rec.date.trim();
     final cleanRec = WorkRecord(
@@ -283,6 +373,74 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- Expense Ledger & Smart Deduplication ----
+
+  List<ExpenseRecord> expensesForMonth(String month) =>
+      _state.expenses.where((e) => e.date.startsWith(month)).toList();
+
+  double monthExpenseTotal(String month) => expensesForMonth(month)
+      .fold<double>(0.0, (sum, e) => sum + e.amount);
+
+  ReconcileResult importExpensesCsv(String csvText, {String? fallbackSource}) {
+    final rows = ExpenseEngine.parseCsv(csvText, fallbackSource: fallbackSource);
+    final res = ExpenseEngine.reconcile(_state.expenses, rows);
+    _state.expenses = res.records;
+    save();
+    notifyListeners();
+    return res;
+  }
+
+  ReconcileResult runSampleExpenseDedup() {
+    final now = DateTime.now();
+    final targetDate = _state.month == Pay.monthKey(now)
+        ? Pay.dateKey(now)
+        : '${_state.month}-15';
+    final sample = ExpenseEngine.sampleReconcileBatch(targetDate);
+    final res = ExpenseEngine.reconcile(_state.expenses, sample);
+    _state.expenses = res.records;
+    save();
+    notifyListeners();
+    return res;
+  }
+
+  void addManualExpense({
+    required String title,
+    required double amount,
+    String source = 'Manual',
+    String? date,
+  }) {
+    final now = DateTime.now();
+    final d = date ?? Pay.dateKey(now);
+    final t = '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}';
+    final row = RawBillRow(
+      id: 'man_${now.microsecondsSinceEpoch}',
+      orderId: 'MAN_${now.millisecondsSinceEpoch}',
+      date: d,
+      time: t,
+      source: source,
+      title: title.trim(),
+      amount: amount.abs(),
+    );
+    final res = ExpenseEngine.reconcile(_state.expenses, [row]);
+    _state.expenses = res.records;
+    save();
+    notifyListeners();
+  }
+
+  void deleteExpense(String id) {
+    _state.expenses.removeWhere((e) => e.id == id);
+    save();
+    notifyListeners();
+  }
+
+  void clearExpenses() {
+    _state.expenses.clear();
+    save();
+    notifyListeners();
+  }
+
+  // ---- Settings & Backup ----
+
   void updateSettings(PaySettings s) {
     _state.settings = s;
     save();
@@ -291,6 +449,7 @@ class AppController extends ChangeNotifier {
 
   void updateDeduction(DeductionSettings d) {
     _state.settings = _state.settings.copyWith(deduction: d);
+    regionPreset = _inferRegionPreset(d.baseMode);
     save();
     notifyListeners();
   }
@@ -308,20 +467,91 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 导出 JSON 备份文本
   String exportBackup() => Store.encodeBackupJson(_state);
 
-  /// 导入 JSON 备份文本，返回是否成功
   Future<bool> importBackup(String rawJson) async {
     final parsed = Store.parseBackupJson(rawJson);
     if (parsed == null) return false;
     _state = parsed;
+    regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
     await save();
     notifyListeners();
     return true;
   }
 
-  /// 刷新当前城市天气（失败时保留缓存数据并提示）
+  // ---- WebDAV Silent Cloud Sync ----
+
+  Future<void> updateWebDavConfig(WebDavConfig cfg) async {
+    webDavConfig = cfg;
+    await Store.saveWebDavConfig(cfg);
+    notifyListeners();
+  }
+
+  Future<WebDavResult> testWebDavConnection() async {
+    webDavSyncing = true;
+    notifyListeners();
+    final res = await WebDavClient.testConnection(webDavConfig);
+    webDavSyncing = false;
+    webDavLastStatus = res.message;
+    notifyListeners();
+    return res;
+  }
+
+  Future<WebDavResult> syncWebDavPush({bool silent = false}) async {
+    if (!webDavConfig.isConfigured) {
+      return const WebDavResult(false, 'WebDAV not configured');
+    }
+    if (!silent) {
+      webDavSyncing = true;
+      notifyListeners();
+    }
+    final payload = Store.encodeBackupJson(_state);
+    final res = await WebDavClient.uploadBackup(webDavConfig, payload);
+    if (res.ok) {
+      webDavConfig = webDavConfig.copyWith(
+        lastSyncAt: DateTime.now().toIso8601String(),
+      );
+      await Store.saveWebDavConfig(webDavConfig);
+    }
+    webDavSyncing = false;
+    webDavLastStatus = res.message;
+    notifyListeners();
+    return res;
+  }
+
+  Future<WebDavResult> syncWebDavPullMerge({bool silent = false}) async {
+    if (!webDavConfig.isConfigured) {
+      return const WebDavResult(false, 'WebDAV not configured');
+    }
+    if (!silent) {
+      webDavSyncing = true;
+      notifyListeners();
+    }
+    final res = await WebDavClient.downloadBackup(webDavConfig);
+    if (res.ok && res.body != null) {
+      final remote = Store.parseBackupJson(res.body!);
+      if (remote != null) {
+        _state = Store.smartMerge(_state, remote);
+        regionPreset = _inferRegionPreset(_state.settings.deduction.baseMode);
+        await Store.save(_state);
+        webDavConfig = webDavConfig.copyWith(
+          lastSyncAt: DateTime.now().toIso8601String(),
+        );
+        await Store.saveWebDavConfig(webDavConfig);
+        // Push merged state back silently so remote stays up to date
+        if (webDavConfig.enabled) {
+          WebDavClient.uploadBackup(webDavConfig, Store.encodeBackupJson(_state));
+        }
+      }
+    }
+    webDavSyncing = false;
+    webDavLastStatus = res.message;
+    notifyListeners();
+    return res;
+  }
+
+  // ---- Weather ----
+
   Future<void> refreshWeather() async {
     weatherLoading = true;
     weatherError = null;
@@ -331,14 +561,13 @@ class AppController extends ChangeNotifier {
       weather = fresh;
       await Store.saveCachedWeather(fresh);
     } catch (_) {
-      weatherError = '天气拉取失败，请检查网络后重试';
+      weatherError = 'Weather sync failed';
       weather ??= await Store.loadCachedWeather(cityInfo.name);
     }
     weatherLoading = false;
     notifyListeners();
   }
 
-  /// 切换到指定城市（支持预设城市或搜索结果）
   Future<void> selectCity(CityInfo target) async {
     cityInfo = target;
     await Store.saveCityInfo(target);
@@ -347,12 +576,18 @@ class AppController extends ChangeNotifier {
     await refreshWeather();
   }
 
-  /// 兼容旧调用：顺序切换下一预设城市
   Future<void> switchCity() async {
     final idx = cities.indexWhere((c) => c.name == cityInfo.name);
     final next = cities[(idx + 1) % cities.length];
     await selectCity(next);
   }
 
-  Future<void> save() => Store.save(_state);
+  /// 保存本地状态；若开启 WebDAV 静默自动同步，则在后台静默推送（不弹打扰提示）
+  Future<void> save() async {
+    await Store.save(_state);
+    if (webDavConfig.enabled && webDavConfig.autoSync && webDavConfig.isConfigured) {
+      // Fire-and-forget silent cloud push
+      syncWebDavPush(silent: true);
+    }
+  }
 }

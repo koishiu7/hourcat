@@ -1,85 +1,50 @@
-/// 工时娘 v3.0 · 玻璃风工时分布 4 格卡 & 每日堆叠柱状图
+/// EndShift v3.2 · 终末地编号工时分布列表 & 分段柱状图（修复 30/31 X轴重叠）
 library;
 
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../logic/pay.dart';
 import '../logic/i18n.dart';
-import 'seaside_widgets.dart';
+import 'endfield_widgets.dart';
 
+/// 编号化数据列：工时分布（01 / 02 / 03 / 04）
 class HoursDistributionCard extends StatelessWidget {
   final Summary summary;
   const HoursDistributionCard({super.key, required this.summary});
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
     final tr = S.of(context);
     final t = summary.totals;
-    return GlassCard(
+
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(title: tr.hoursDistTitle, code: 'HOURS'),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: _statBox(p, tr.totalHoursLabel, Pay.durationText(t.minutes), p.ink)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _statBox(
-                  p,
-                  tr.totalOt,
-                  Pay.durationText(t.otMinutes),
-                  t.otMinutes > 0 ? p.otAccent : p.ink,
-                ),
-              ),
-            ],
-          ),
+          EfSectionHeader(en: 'HOURS BREAKDOWN', title: tr.hoursDistTitle),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _statBox(p, tr.weekendHoursLabel, Pay.durationText(t.weekendMinutes), p.secondary),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _statBox(
-                  p,
-                  tr.attendanceDays,
-                  tr.en ? '${t.days} d' : '${t.days} 天',
-                  p.primary,
-                ),
-              ),
-            ],
+          EfIndexedRow(
+            index: 1,
+            label: tr.totalHoursLabel,
+            value: Pay.durationText(t.minutes),
+            showTopBorder: true,
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statBox(GlassPalette p, String label, String value, Color accent) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-      decoration: BoxDecoration(
-        color: p.glassSubFill,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.glassBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 11, color: p.inkSoft)),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: accent,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          EfIndexedRow(
+            index: 2,
+            label: tr.totalOt,
+            value: Pay.durationText(t.otMinutes),
+            highlight: t.otMinutes > 0,
+          ),
+          EfIndexedRow(
+            index: 3,
+            label: tr.weekendHoursLabel,
+            value: Pay.durationText(t.weekendMinutes),
+          ),
+          EfIndexedRow(
+            index: 4,
+            label: tr.attendanceDays,
+            value: tr.en ? '${t.days} d' : '${t.days} 天',
           ),
         ],
       ),
@@ -87,13 +52,14 @@ class HoursDistributionCard extends StatelessWidget {
   }
 }
 
+/// 每日工时分段柱状图（硬朗分段方块风格 + 均匀无重叠 X 轴刻度）
 class DailyHoursChartCard extends StatelessWidget {
   final Summary summary;
   const DailyHoursChartCard({super.key, required this.summary});
 
   @override
   Widget build(BuildContext context) {
-    final p = GlassPalette.of(context);
+    final c = EndShiftColors.of(context);
     final tr = S.of(context);
     final parts = summary.month.split('-');
     final year = int.parse(parts[0]);
@@ -108,40 +74,41 @@ class DailyHoursChartCard extends StatelessWidget {
       }
     }
 
-    return GlassCard(
+    return EfBox(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          HudSectionHeader(
+          EfSectionHeader(
+            en: 'DAILY TIMELINE',
             title: tr.dailyChartTitle,
-            code: 'TIMELINE',
-            accent: p.secondary,
             trailing: Text(
               tr.dailyChartRef,
-              style: TextStyle(fontSize: 10, color: p.inkSoft),
+              style: EfMono.tag(9.5, color: c.ink2, letterSpacing: 0.4),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           const SizedBox(height: 14),
           SizedBox(
-            height: 136,
+            height: 142,
             child: CustomPaint(
-              painter: _DailyBarsPainter(
+              painter: _SteppedDailyBarsPainter(
                 daysInMonth: daysInMonth,
                 byDay: byDay,
-                palette: p,
+                colors: c,
               ),
-              size: const Size(double.infinity, 136),
+              size: const Size(double.infinity, 142),
             ),
           ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 14,
+            runSpacing: 6,
             children: [
-              _BarLegend(p.primary, tr.normalLabel, p),
-              _BarLegend(p.otAccent, tr.weekdayOtRow, p),
-              _BarLegend(p.secondary, tr.en ? 'Weekend' : '周末', p),
-              _BarLegend(p.goldAccent, tr.en ? 'Holiday' : '节假日', p),
+              _BarLegend(c.ink, tr.normalLabel, c),
+              _BarLegend(c.signal, tr.weekdayOtRow, c),
+              _BarLegend(c.ink2, tr.en ? 'Weekend / Holiday' : '周末 / 节假日', c),
             ],
           ),
         ],
@@ -150,46 +117,69 @@ class DailyHoursChartCard extends StatelessWidget {
   }
 }
 
-class _DailyBarsPainter extends CustomPainter {
+class _SteppedDailyBarsPainter extends CustomPainter {
   final int daysInMonth;
   final Map<int, RecordCalc> byDay;
-  final GlassPalette palette;
+  final EndShiftColors colors;
 
-  _DailyBarsPainter({
+  _SteppedDailyBarsPainter({
     required this.daysInMonth,
     required this.byDay,
-    required this.palette,
+    required this.colors,
   });
+
+  /// 均匀且绝不重叠的 X 轴刻度集合（避免 30 与 31 重叠成 3031）
+  Set<int> _tickDays() {
+    if (daysInMonth == 31) {
+      // 1, 5, 10, 15, 20, 25, 31（跳过 30 避免与 31 碰撞）
+      return const {1, 5, 10, 15, 20, 25, 31};
+    }
+    if (daysInMonth == 30) {
+      return const {1, 5, 10, 15, 20, 25, 30};
+    }
+    // 28 or 29 day month
+    return {1, 5, 10, 15, 20, 25, daysInMonth};
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    const bottomLabelH = 18.0;
-    final chartH = size.height - bottomLabelH - 6;
-    double maxHours = 10.0;
+    const bottomLabelH = 20.0;
+    const topPad = 6.0;
+    final chartH = size.height - bottomLabelH - topPad;
+
+    double maxHours = 12.0;
     for (final calc in byDay.values) {
       final h = calc.minutes / 60.0;
-      if (h > maxHours) maxHours = h;
+      if (h > maxHours) maxHours = h.ceilToDouble();
     }
 
-    final refY = 6 + chartH * (1 - (8.0 / maxHours).clamp(0.0, 1.0));
+    // 8h 基准虚线
+    final refY = topPad + chartH * (1 - (8.0 / maxHours).clamp(0.0, 1.0));
     final refPaint = Paint()
-      ..color = palette.divider
-      ..strokeWidth = 1;
+      ..color = colors.rule
+      ..strokeWidth = 1.0;
     for (double x = 0; x < size.width; x += 6) {
       canvas.drawLine(Offset(x, refY), Offset(x + 3, refY), refPaint);
     }
 
-    final axisY = 6 + chartH;
+    // X 轴底线
+    final axisY = topPad + chartH;
     canvas.drawLine(
       Offset(0, axisY),
       Offset(size.width, axisY),
       Paint()
-        ..color = palette.divider
-        ..strokeWidth = 1.1,
+        ..color = colors.ink2
+        ..strokeWidth = 1.0,
     );
 
     final slotW = size.width / daysInMonth;
-    final barW = (slotW * 0.64).clamp(3.0, 11.0);
+    final barW = (slotW * 0.66).clamp(3.0, 9.0);
+    const blockH = 5.0;
+    const blockGap = 2.0;
+    final maxBlocks = (chartH / (blockH + blockGap)).floor().clamp(4, 24);
+
+    final ticks = _tickDays();
+    double lastLabelRight = -100.0;
 
     for (int day = 1; day <= daysInMonth; day++) {
       final xCenter = (day - 0.5) * slotW;
@@ -197,77 +187,83 @@ class _DailyBarsPainter extends CustomPainter {
       final calc = byDay[day];
 
       if (calc != null && calc.minutes > 0) {
-        final totalH = (calc.minutes / 60.0 / maxHours) * chartH;
-        if (calc.type == DayType.workday) {
-          final otH = (calc.otMinutes / 60.0 / maxHours) * chartH;
-          final normalH = (totalH - otH).clamp(0.0, chartH);
-          if (otH > 0) {
-            canvas.drawRRect(
-              RRect.fromRectAndCorners(
-                Rect.fromLTWH(left, axisY - otH, barW, otH),
-                topLeft: normalH == 0 ? const Radius.circular(3) : Radius.zero,
-                topRight: normalH == 0 ? const Radius.circular(3) : Radius.zero,
-              ),
-              Paint()..color = palette.otAccent,
-            );
+        final totalBlocks =
+            ((calc.minutes / 60.0 / maxHours) * maxBlocks).ceil().clamp(1, maxBlocks);
+        final otBlocks = calc.otMinutes > 0
+            ? ((calc.otMinutes / 60.0 / maxHours) * maxBlocks)
+                .ceil()
+                .clamp(1, totalBlocks)
+            : 0;
+        final stdBlocks = (totalBlocks - otBlocks).clamp(0, maxBlocks);
+
+        for (int b = 0; b < totalBlocks; b++) {
+          final blockBottom = axisY - 2 - b * (blockH + blockGap);
+          final blockTop = blockBottom - blockH;
+          if (blockTop < topPad) break;
+
+          Color blockColor;
+          if (calc.type != DayType.workday) {
+            // 周末/节假日全部视为加班段，顶部高亮单亮色，底部深灰区分
+            blockColor = b >= (totalBlocks - otBlocks) ? colors.signal : colors.ink2;
+          } else {
+            blockColor = b < stdBlocks ? colors.ink : colors.signal;
           }
-          if (normalH > 0) {
-            canvas.drawRRect(
-              RRect.fromRectAndCorners(
-                Rect.fromLTWH(left, axisY - otH - normalH, barW, normalH),
-                topLeft: const Radius.circular(3),
-                topRight: const Radius.circular(3),
-              ),
-              Paint()..color = palette.primary,
-            );
-          }
-        } else {
-          final barColor =
-              calc.type == DayType.holiday ? palette.goldAccent : palette.secondary;
-          canvas.drawRRect(
-            RRect.fromRectAndCorners(
-              Rect.fromLTWH(left, axisY - totalH, barW, totalH),
-              topLeft: const Radius.circular(3),
-              topRight: const Radius.circular(3),
-            ),
-            Paint()..color = barColor,
+
+          canvas.drawRect(
+            Rect.fromLTWH(left, blockTop, barW, blockH),
+            Paint()..color = blockColor,
           );
         }
       } else {
-        canvas.drawLine(
-          Offset(left + 1, axisY - 2),
-          Offset(left + barW - 1, axisY - 2),
-          Paint()
-            ..color = palette.divider
-            ..strokeWidth = 1.4,
+        // 无记录日：极细工业底标
+        canvas.drawRect(
+          Rect.fromLTWH(left, axisY - 3, barW, 1.5),
+          Paint()..color = colors.rule,
         );
       }
 
-      if (day == 1 || day % 5 == 0 || day == daysInMonth) {
+      // 绘制 X 轴刻度（带防重叠像素间距校验）
+      if (ticks.contains(day)) {
+        // 小刻度线
+        canvas.drawLine(
+          Offset(xCenter, axisY),
+          Offset(xCenter, axisY + 3),
+          Paint()
+            ..color = colors.ink2
+            ..strokeWidth = 1.0,
+        );
+
         final tp = TextPainter(
           text: TextSpan(
             text: '$day',
-            style: TextStyle(fontSize: 9.5, color: palette.inkSoft),
+            style: EfMono.tag(9.5, color: colors.ink2, letterSpacing: 0.2),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        tp.paint(canvas, Offset(xCenter - tp.width / 2, axisY + 4));
+
+        // 边缘自动夹紧，防止首尾越界
+        final rawX = xCenter - tp.width / 2;
+        final drawX = rawX.clamp(0.0, size.width - tp.width);
+        if (drawX >= lastLabelRight + 4) {
+          tp.paint(canvas, Offset(drawX, axisY + 5));
+          lastLabelRight = drawX + tp.width;
+        }
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DailyBarsPainter oldDelegate) =>
+  bool shouldRepaint(covariant _SteppedDailyBarsPainter oldDelegate) =>
       oldDelegate.daysInMonth != daysInMonth ||
       oldDelegate.byDay != byDay ||
-      oldDelegate.palette.isDark != palette.isDark;
+      oldDelegate.colors != colors;
 }
 
 class _BarLegend extends StatelessWidget {
   final Color color;
   final String label;
-  final GlassPalette palette;
-  const _BarLegend(this.color, this.label, this.palette);
+  final EndShiftColors colors;
+  const _BarLegend(this.color, this.label, this.colors);
 
   @override
   Widget build(BuildContext context) {
@@ -279,11 +275,18 @@ class _BarLegend extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(
             color: color,
-            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: colors.rule, width: 0.5),
           ),
         ),
         const SizedBox(width: 5),
-        Text(label, style: TextStyle(fontSize: 10.5, color: palette.inkSoft)),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w600,
+            color: colors.ink2,
+          ),
+        ),
       ],
     );
   }
