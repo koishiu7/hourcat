@@ -5,7 +5,7 @@ import '../theme.dart';
 import '../ef/tokens.dart';
 import '../ef/niri_motion.dart';
 
-/// EndShift v4.3 · 边角探索子模块元数据
+/// EndShift v4.4 · 边角探索子模块元数据
 class EfHubModuleSpec {
   final int id;
   final String code;
@@ -20,11 +20,12 @@ class EfHubModuleSpec {
   });
 }
 
-/// EndShift v4.3 · 类 niri 临界阻尼弹簧双层视差外壳
-/// - 主屏常驻底层做 -22% → 0% 视差与轻暗幕，零高度跳变；
-/// - 详情浮层自带 #161616 指挥顶栏，由 `SpringSimulation(NiriSpring.overlay)` 驱动；
-/// - 1:1 跟手右滑并在松手时将真实指尖速度无缝移交弹簧物理，快划干脆、慢放轻柔；
-/// - 顶栏同级模块切换（01 ↔ 02 ↔ 03）支持方向性平滑滑移过渡。
+/// EndShift v4.4 · 类 iOS + Android 预测性返回 + Niri 弹簧双层外壳
+/// - 120Hz 零重建架构：底层 `hubBody` 与顶层 `moduleBuilder` 均缓存于 `AnimatedBuilder`
+///   之外并用 `RepaintBoundary` 隔离，滑动过程中绝不在每帧重建子页面。
+/// - 空间景深呼吸：底层主屏随手势做 `-14%` 视差 + `1.0 → 0.962` 退后缩放 + 柔和暗幕；
+///   顶层浮层拖拽时自动浮现 `0 → 18px` 左侧圆角与轻微剥离缩放，松手将真实指尖速度
+///   直接移交移动端调校的 `NiriSpring.overlay`（`k=320, ζ=0.94`）平滑归位。
 class EfHubShell extends StatefulWidget {
   final int activeModule;
   final String hubTitle;
@@ -119,7 +120,7 @@ class _EfHubShellState extends State<EfHubShell>
       }
       return;
     }
-    final clampedV = velocity.clamp(-16.0, 16.0);
+    final clampedV = velocity.clamp(-12.0, 12.0);
     final sim = SpringSimulation(
       NiriSpring.overlay,
       _ctrl.value,
@@ -132,6 +133,7 @@ class _EfHubShellState extends State<EfHubShell>
 
   void _triggerBack() {
     if (widget.activeModule != 0) {
+      HapticFeedback.selectionClick();
       widget.onSelectModule(0);
     } else if (_ctrl.value > 0.001) {
       _springTo(0.0, velocity: _ctrl.velocity);
@@ -147,7 +149,7 @@ class _EfHubShellState extends State<EfHubShell>
   void _handleDragUpdate(DragUpdateDetails details, double width) {
     if (!_dragging || width <= 0) return;
     final dx = details.primaryDelta ?? 0.0;
-    // 向右拖动减小 _ctrl.value（浮层右滑退出，底层主屏视差滑入）
+    // 向右拖动减小 _ctrl.value（浮层右滑剥离，底层主屏由远及近回弹）
     final next = (_ctrl.value - dx / width).clamp(0.0, 1.0);
     _ctrl.value = next;
   }
@@ -157,9 +159,10 @@ class _EfHubShellState extends State<EfHubShell>
     _dragging = false;
     final pxPerSec = details.primaryVelocity ?? 0.0;
     final unitVelocity = width > 0 ? -pxPerSec / width : 0.0;
-    final projected = _ctrl.value + unitVelocity * 0.14;
+    // iOS 速度投影预测：轻甩或拖过 35% 即流畅退出
+    final projected = _ctrl.value + unitVelocity * 0.16;
 
-    if (pxPerSec > 380.0 || projected < 0.65) {
+    if (pxPerSec > 320.0 || projected < 0.65) {
       HapticFeedback.selectionClick();
       _springTo(0.0, velocity: unitVelocity);
       if (widget.activeModule != 0) {
@@ -180,6 +183,56 @@ class _EfHubShellState extends State<EfHubShell>
   Widget build(BuildContext context) {
     final pal = EndShiftColors.of(context);
 
+    // 关键 120Hz 优化：在 AnimatedBuilder 外部构建静态子树，动画帧只更新 Transform/Clip，零重建！
+    final staticHubLayer = RepaintBoundary(child: widget.hubBody);
+    final staticOverlayContent = _renderedModule == 0
+        ? null
+        : RepaintBoundary(
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: pal.paper),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildDetailCommandBar(pal),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: Ef.d(
+                        context,
+                        const Duration(milliseconds: 240),
+                      ),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeOutQuad,
+                      transitionBuilder: (child, anim) {
+                        final isIncoming =
+                            child.key == ValueKey<int>(_renderedModule);
+                        final offsetTween = Tween<Offset>(
+                          begin: Offset(
+                            isIncoming
+                                ? 0.07 * _siblingDir
+                                : -0.05 * _siblingDir,
+                            0,
+                          ),
+                          end: Offset.zero,
+                        );
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: offsetTween.animate(anim),
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey<int>(_renderedModule),
+                        child: widget.moduleBuilder(_renderedModule),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
     return PopScope(
       canPop: widget.activeModule == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -194,26 +247,33 @@ class _EfHubShellState extends State<EfHubShell>
             animation: _ctrl,
             builder: (context, _) {
               final t = _ctrl.value.clamp(0.0, 1.0);
-              final showOverlay = _renderedModule != 0 &&
+              final showOverlay = staticOverlayContent != null &&
                   (t > 0.001 || widget.activeModule != 0);
+              // 底层景深：退后微缩 1.0 → 0.962 + -14% 视差
+              final bgScale = 1.0 - (0.038 * t);
+              // 顶层剥离感：拖拽离开全屏边缘时浮现柔和左圆角与微缩
+              final peel = (1.0 - t).clamp(0.0, 1.0);
+              final overlayRadius = 18.0 * (peel * 2.2).clamp(0.0, 1.0);
+              final overlayScale = 1.0 - (0.018 * peel);
 
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  // 底层：完整主屏常驻（-22% → 0% 弹簧视差 + 轻暗幕，RepaintBoundary 锁帧）
+                  // 底层：完整主屏常驻（景深缩放 + 视差 + 暗幕）
                   IgnorePointer(
                     ignoring: t > 0.02,
                     child: Transform.translate(
-                      offset: Offset(-0.22 * width * t, 0),
-                      child: RepaintBoundary(
+                      offset: Offset(-0.14 * width * t, 0),
+                      child: Transform.scale(
+                        scale: bgScale,
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            widget.hubBody,
+                            staticHubLayer,
                             if (t > 0.001)
                               ColoredBox(
                                 color: Colors.black.withValues(
-                                    alpha: (0.32 * t).clamp(0.0, 0.32)),
+                                    alpha: (0.36 * t).clamp(0.0, 0.36)),
                               ),
                           ],
                         ),
@@ -221,11 +281,13 @@ class _EfHubShellState extends State<EfHubShell>
                     ),
                   ),
 
-                  // 顶层：详情浮层（自带 #161616 工业指挥顶栏 + 速度移交弹簧右滑返回）
+                  // 顶层：详情浮层（圆角呼吸 + 速度移交弹簧右滑返回）
                   if (showOverlay)
                     Transform.translate(
-                      offset: Offset(width * (1.0 - t), 0),
-                      child: RepaintBoundary(
+                      offset: Offset(width * peel, 0),
+                      child: Transform.scale(
+                        scale: overlayScale,
+                        alignment: Alignment.centerLeft,
                         child: GestureDetector(
                           behavior: HitTestBehavior.translucent,
                           onHorizontalDragStart: _handleDragStart,
@@ -235,57 +297,28 @@ class _EfHubShellState extends State<EfHubShell>
                           onHorizontalDragCancel: _handleDragCancel,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: pal.paper,
+                              borderRadius: overlayRadius > 0.5
+                                  ? BorderRadius.horizontal(
+                                      left: Radius.circular(overlayRadius),
+                                    )
+                                  : null,
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(
-                                      alpha: (0.42 * t).clamp(0.0, 0.42)),
-                                  blurRadius: 18,
-                                  offset: const Offset(-4, 0),
+                                      alpha: (0.38 * t).clamp(0.0, 0.38)),
+                                  blurRadius: 24,
+                                  offset: const Offset(-6, 0),
                                 ),
                               ],
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _buildDetailCommandBar(pal),
-                                Expanded(
-                                  child: AnimatedSwitcher(
-                                    duration: Ef.d(
-                                      context,
-                                      const Duration(milliseconds: 210),
+                            child: overlayRadius > 0.5
+                                ? ClipRRect(
+                                    borderRadius: BorderRadius.horizontal(
+                                      left: Radius.circular(overlayRadius),
                                     ),
-                                    switchInCurve: Curves.easeOutExpo,
-                                    switchOutCurve: Curves.easeOutQuad,
-                                    transitionBuilder: (child, anim) {
-                                      final isIncoming = child.key ==
-                                          ValueKey<int>(_renderedModule);
-                                      final offsetTween = Tween<Offset>(
-                                        begin: Offset(
-                                          isIncoming
-                                              ? 0.08 * _siblingDir
-                                              : -0.06 * _siblingDir,
-                                          0,
-                                        ),
-                                        end: Offset.zero,
-                                      );
-                                      return FadeTransition(
-                                        opacity: anim,
-                                        child: SlideTransition(
-                                          position: offsetTween.animate(anim),
-                                          child: child,
-                                        ),
-                                      );
-                                    },
-                                    child: KeyedSubtree(
-                                      key: ValueKey<int>(_renderedModule),
-                                      child:
-                                          widget.moduleBuilder(_renderedModule),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                                    child: staticOverlayContent,
+                                  )
+                                : staticOverlayContent,
                           ),
                         ),
                       ),
@@ -306,8 +339,7 @@ class _EfHubShellState extends State<EfHubShell>
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          EfPressScale(
             onTap: _triggerBack,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -343,7 +375,7 @@ class _EfHubShellState extends State<EfHubShell>
                   final active = m.id == _renderedModule;
                   return Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: GestureDetector(
+                    child: EfPressScale(
                       onTap: () {
                         if (!active) {
                           HapticFeedback.selectionClick();
@@ -353,9 +385,9 @@ class _EfHubShellState extends State<EfHubShell>
                       child: AnimatedContainer(
                         duration: Ef.d(
                           context,
-                          const Duration(milliseconds: 160),
+                          const Duration(milliseconds: 200),
                         ),
-                        curve: Curves.easeOutExpo,
+                        curve: Curves.easeOutCubic,
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
@@ -399,7 +431,7 @@ class _EfHubShellState extends State<EfHubShell>
   }
 }
 
-/// EndShift v4.3 · 边角探索锚点（克制的右上/左下角落胶囊，不抢主屏焦点）
+/// EndShift v4.4 · 边角探索锚点（内置按下微缩反馈，触指即响应）
 class EfCornerAnchor extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
@@ -421,8 +453,7 @@ class EfCornerAnchor extends StatelessWidget {
     final fg = accent ? pal.onSignal : pal.ink;
     final border = accent ? pal.signal : pal.rule;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return EfPressScale(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
@@ -458,7 +489,7 @@ class EfCornerAnchor extends StatelessWidget {
   }
 }
 
-/// EndShift v4.3 · 日期进度标尺预算条（实时对比消费进度 vs 当月已过天数标尺）
+/// EndShift v4.4 · 日期进度标尺预算条（实时对比消费进度 vs 当月已过天数标尺）
 class EfPaceBudgetBar extends StatelessWidget {
   final double usageRatio;
   final double dayPaceRatio;

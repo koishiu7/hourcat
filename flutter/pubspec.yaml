@@ -2,7 +2,7 @@ name: hourcat
 description: "EndShift · 终末地瑞士平面工业极简工时与薪资终端"
 publish_to: 'none'
 
-version: 4.3.0+15
+version: 4.4.0+16
 
 environment:
   sdk: ^3.14.0

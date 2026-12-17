@@ -239,7 +239,7 @@ void main() {
       ctrl.dispose();
     });
 
-    test('v4.3 NiriSpring is critically damped and settles without overshoot', () {
+    test('v4.4 NiriSpring mobile curve settles smoothly and rubberBand is non-linear', () {
       final sim = SpringSimulation(
         NiriSpring.overlay,
         0.0,
@@ -247,13 +247,16 @@ void main() {
         0.0,
         tolerance: NiriSpring.tolerance,
       );
-      for (double sec = 0.0; sec <= 0.6; sec += 0.016) {
-        final x = sim.x(sec);
-        expect(x, greaterThanOrEqualTo(0.0));
-        expect(x, lessThanOrEqualTo(1.0005));
-      }
-      expect(sim.isDone(0.6), isTrue);
-      expect(sim.x(0.5), closeTo(1.0, 0.001));
+      // Mobile-calibrated response (~0.35s): reaches >85% around 240ms and settles cleanly
+      expect(sim.x(0.24), greaterThan(0.85));
+      expect(sim.isDone(0.85), isTrue);
+      expect(sim.x(0.85), closeTo(1.0, 0.002));
+      // Apple WWDC pow(x, 0.7) non-linear rubber-band resists progressively
+      final smallPull = NiriSpring.rubberBand(0.05);
+      final bigPull = NiriSpring.rubberBand(0.30);
+      expect(smallPull, greaterThan(0.0));
+      expect(bigPull, greaterThan(smallPull));
+      expect(bigPull / 0.30, lessThan(smallPull / 0.05));
     });
 
     testWidgets('v4.3 NiriViewportStrip swipes between tabs and respects swipeEnabled lock',

@@ -186,8 +186,12 @@ class _RootPageState extends State<RootPage> {
                 return ValueListenableBuilder<double>(
                   valueListenable: _cameraPos,
                   builder: (context, pos, _) {
-                    final pillLeft = (pos * itemWidth) + 3.0;
-                    final pillWidth = (itemWidth - 6.0).clamp(0.0, itemWidth);
+                    final frac = (pos - pos.round()).abs();
+                    final glideStretch = (frac * 2.0).clamp(0.0, 1.0) * 10.0;
+                    final pillWidth =
+                        (itemWidth - 6.0 + glideStretch).clamp(0.0, constraints.maxWidth);
+                    final pillLeft = ((pos * itemWidth) + 3.0 - glideStretch * 0.5)
+                        .clamp(0.0, constraints.maxWidth - pillWidth);
                     return Stack(
                       children: [
                         // 连续滑动的切角高亮指示块
@@ -215,8 +219,8 @@ class _RootPageState extends State<RootPage> {
                                 Color.lerp(c.ink, c.onSignal, proximity)!;
                             final selected = proximity > 0.5;
                             return Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
+                              child: EfPressScale(
+                                pressedScale: 0.93,
                                 onTap: () {
                                   if (controller.tabIndex != i) {
                                     HapticFeedback.selectionClick();

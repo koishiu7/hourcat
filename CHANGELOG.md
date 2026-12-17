@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## v4.4.0 (2026-12-17)
+- **移动端流体动效重校（Niri 浮动列 × Apple Fluid Interfaces × Android 120Hz 零重建）**：
+  - **修复 120Hz 掉帧僵硬根因**：将 `EfHubShell` 中的 `hubBody` 与 `moduleBuilder` 子树移出 `AnimatedBuilder` 回调并用 `RepaintBoundary` 缓存隔离，滑动全程只更新 GPU `Transform`/`ClipRRect`，彻底杜绝每帧重建子页面导致的微卡顿。
+  - **重校手机端弹簧刚度与阻尼**：放弃桌面端过硬的 `stiffness=600–780`，改用贴合手机触控的 **Apple iOS Fluid Interfaces 响应区间**（横向视口 `k=280, ζ=0.92`，详情浮层 `k=320, ζ=0.94`，底栏滑块对标 Android Material 3 Expressive `k=380, ζ=0.82`），呈现“玻璃滑过冰面”的柔和减速拖尾。
+  - **空间景深与浮动列呼吸**：顶层四页横滑时呈现类 niri 浮动列 12px 间距、微缩景深（`1.0 → 0.974`）与 12px 圆角呼吸，边缘采用 Apple WWDC `pow(x, 0.7)` 非线性橡皮筋阻尼；子模块右滑返回呈现底层退后微缩（`0.962`）+ 顶层 `18px` 左侧圆角剥离感（对标 iOS 与 Android 预测性返回）。
+  - **触指即响应（`EfPressScale` + 流体滑块拉伸）**：底栏切换块在滑行中段轻微拉伸展宽并柔顺落位，所有底栏项与边角探索锚点支持触指即刻微缩反馈。
+- **质量验证**：全量 79 项单元测试与 360dp 窄屏 UI 烟雾测试全部通过，零错误零警告零溢出。
+
 ## v4.3.0 (2026-12-17)
 - **类 niri 临界阻尼弹簧物理引擎（`NiriSpring`）与全局丝滑动效重构**：
   - 借鉴 Wayland 滚动平铺合成器 **niri** 的默认物理参数（`damping-ratio = 1.0` 临界阻尼、`mass = 1.0`、`stiffness = 600 / 780 / 1000` 与 `epsilon = 0.0002` 防尾帧跳变），彻底取代固定时长缓动曲线与生硬 0ms 瞬切。

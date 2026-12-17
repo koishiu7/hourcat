@@ -4,39 +4,64 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
-/// EndShift v4.3 · Niri-Inspired Critically-Damped Spring Motion Engine
+/// EndShift v4.4 · Mobile-Calibrated Fluid Physics Engine
 ///
-/// Mirrors niri's Wayland compositor physics:
-/// - Critically damped (`damping-ratio = 1.0`, `mass = 1.0`) so motion launches
-///   instantly, carries finger velocity seamlessly, and settles with zero bounce.
-/// - Tight epsilon (`0.0002`) so animations never micro-snap on the final frame.
-/// - Mid-flight velocity-preserving retargeting: rapid tab/module taps bend
-///   momentum smoothly instead of restarting from velocity 0.
+/// Synthesizes three proven motion paradigms for 90/120Hz Android touchscreens:
+/// 1. **Niri compositor**: continuous horizontal strip, immediate input action,
+///    floating column separation during pan, and tight settling epsilon.
+/// 2. **Apple iOS Fluid Interfaces (WWDC 2018)**: soft mobile-ergonomic spring
+///    response (`0.32s–0.38s`, NOT stiff desktop `k=800`), non-linear rubber-band
+///    boundary feedback (`pow(x, 0.7)`), depth scaling, and velocity projection.
+/// 3. **Android Material 3 Expressive**: spatial-vs-effects damping split
+///    (gentle elastic give on spatial indicators, critically damped on opacity)
+///    + zero-rebuild `RepaintBoundary` compositing for locked 120fps.
 abstract final class NiriSpring {
-  /// Helper: critically damped spring (`c = 2 * zeta * sqrt(k * m)`).
-  static SpringDescription criticallyDamped(double stiffness,
-      {double mass = 1.0, double dampingRatio = 1.0}) {
+  /// Converts `(stiffness, dampingRatio)` into Flutter's `SpringDescription`.
+  /// Formula: `damping = 2 * zeta * sqrt(k * m)`.
+  static SpringDescription fromParams(
+    double stiffness, {
+    double mass = 1.0,
+    double dampingRatio = 1.0,
+  }) {
     final damping = 2.0 * dampingRatio * math.sqrt(stiffness * mass);
     return SpringDescription(mass: mass, stiffness: stiffness, damping: damping);
   }
 
-  /// Horizontal viewport camera pan (4-tab strip).
-  /// Calibrated for 360–430dp mobile widths from niri's `horizontal-view-movement`.
-  static final SpringDescription view = criticallyDamped(600.0);
+  /// Backward-compatible alias for critically damped springs.
+  static SpringDescription criticallyDamped(double stiffness,
+      {double mass = 1.0, double dampingRatio = 1.0}) =>
+      fromParams(stiffness, mass: mass, dampingRatio: dampingRatio);
 
-  /// Detail overlay drill-down & interactive swipe-to-return.
-  /// Matches niri's default `horizontal-view-movement` (`stiffness=800`, `zeta=1.0`).
-  static final SpringDescription overlay = criticallyDamped(780.0);
+  /// 4-tab horizontal viewport strip (`response ≈ 0.375s`, `zeta = 0.92`).
+  /// Weighty, velvety glass-on-ice glide instead of twitchy desktop snap.
+  static final SpringDescription view =
+      fromParams(280.0, dampingRatio: 0.92);
 
-  /// Crisp micro-transitions & indicator tracking.
-  /// Matches niri's default `workspace-switch` (`stiffness=1000`, `zeta=1.0`).
-  static final SpringDescription snappy = criticallyDamped(1000.0);
+  /// Detail overlay drill-down & swipe-to-return (`response ≈ 0.35s`, `zeta = 0.94`).
+  /// Matches iOS interactive navigation feel with silky deceleration tail.
+  static final SpringDescription overlay =
+      fromParams(320.0, dampingRatio: 0.94);
+
+  /// Tactile spatial indicators & bottom bar pill (`k = 380`, `zeta = 0.82`).
+  /// Matches Android Material 3 Expressive `defaultSpatialSpec`.
+  static final SpringDescription snappy =
+      fromParams(380.0, dampingRatio: 0.82);
 
   /// Tight settling tolerance (mirrors niri's `epsilon = 0.0001` anti-jump rule).
   static const Tolerance tolerance = Tolerance(
     distance: 0.0002,
     velocity: 0.0002,
   );
+
+  /// Apple WWDC 2018 non-linear rubber-band curve (`pow(d, 0.7)`).
+  /// Communicates a soft physical boundary instead of a dead wall.
+  static double rubberBand(double overscroll, {double maxPull = 0.24}) {
+    if (overscroll == 0.0) return 0.0;
+    final sign = overscroll.sign;
+    final mag = overscroll.abs();
+    final curved = math.pow(mag * 100.0, 0.7) / 100.0;
+    return sign * curved.clamp(0.0, maxPull);
+  }
 }
 
 /// Global silky scroll behavior using springy deceleration instead of hard clamp.
@@ -60,18 +85,54 @@ class NiriScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
-/// Niri-style continuous horizontal viewport strip for top-level terminals.
+/// Instant tactile touch-down feedback (iOS / Material 3 Expressive).
+/// Yields softly (`scale 0.96`) the millisecond a finger lands, then springs back.
+class EfPressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  final double pressedScale;
+
+  const EfPressScale({
+    super.key,
+    required this.child,
+    this.onTap,
+    this.pressedScale = 0.955,
+  });
+
+  @override
+  State<EfPressScale> createState() => _EfPressScaleState();
+}
+
+class _EfPressScaleState extends State<EfPressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? widget.pressedScale : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Mobile-calibrated Niri + iOS horizontal viewport strip for the 4 top-level tabs.
 ///
-/// Unlike `IndexedStack` (0ms hard cut) or `PageView.animateToPage` (fixed-duration
-/// easing curve), `NiriViewportStrip` drives camera position with a true
-/// `SpringSimulation`:
-/// - Tapping any tab glides smoothly with preserved mid-flight velocity.
-/// - Swiping horizontally scrubs 1:1 with finger and hands exact release
-///   velocity directly into the spring.
-/// - Automatically yields horizontal gestures when `swipeEnabled == false`
-///   (e.g. while inside a sub-module so `EfHubShell` owns swipe-to-return).
-/// - Exposes live camera position via [positionNotifier] so the bottom bar's
-///   active pill tracks the strip continuously at 60/120fps.
+/// Key smoothness upgrades over v4.3:
+/// - Soft mobile spring (`k=280, zeta=0.92`) with velocity-preserving mid-flight retargeting.
+/// - Floating column breathing during pan: pages gently separate with a 12px spatial gap,
+///   subtle `1.0 → 0.974` depth scale, and `0 → 12px` corner rounding while moving,
+///   then flatten crisply back to full-bleed at rest.
+/// - Non-linear Apple WWDC `pow(x, 0.7)` rubber-banding at strip edges.
+/// - Zero child widget rebuilds during 120Hz animation ticks (`RepaintBoundary` isolation).
 class NiriViewportStrip extends StatefulWidget {
   final int index;
   final List<Widget> children;
@@ -98,6 +159,7 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   bool _dragging = false;
+  double _rawOverscroll = 0.0;
 
   @override
   void initState() {
@@ -144,7 +206,7 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
       _ctrl.value = target;
       return;
     }
-    final clampedV = velocity.clamp(-14.0, 14.0);
+    final clampedV = velocity.clamp(-10.0, 10.0);
     final sim = SpringSimulation(
       NiriSpring.view,
       _ctrl.value,
@@ -158,6 +220,7 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
   void _onDragStart(DragStartDetails details) {
     if (!widget.swipeEnabled) return;
     _dragging = true;
+    _rawOverscroll = 0.0;
     _ctrl.stop(canceled: false);
   }
 
@@ -165,31 +228,41 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
     if (!_dragging || width <= 0) return;
     final dx = details.primaryDelta ?? 0.0;
     final maxIdx = (widget.children.length - 1).toDouble();
-    double deltaPages = -dx / width;
-    // Soft rubber-band resistance past strip edges (0 and N-1)
-    if ((_ctrl.value <= 0 && deltaPages < 0) ||
-        (_ctrl.value >= maxIdx && deltaPages > 0)) {
-      deltaPages *= 0.28;
+    final deltaPages = -dx / width;
+
+    // Non-linear Apple rubber-banding past edges 0 and N-1
+    if (_ctrl.value <= 0 && (_rawOverscroll < 0 || deltaPages < 0)) {
+      _rawOverscroll = (_rawOverscroll + deltaPages).clamp(-0.6, 0.0);
+      _ctrl.value = NiriSpring.rubberBand(_rawOverscroll);
+      return;
     }
-    _ctrl.value = (_ctrl.value + deltaPages).clamp(-0.22, maxIdx + 0.22);
+    if (_ctrl.value >= maxIdx && (_rawOverscroll > 0 || deltaPages > 0)) {
+      _rawOverscroll = (_rawOverscroll + deltaPages).clamp(0.0, 0.6);
+      _ctrl.value = maxIdx + NiriSpring.rubberBand(_rawOverscroll);
+      return;
+    }
+
+    _rawOverscroll = 0.0;
+    _ctrl.value = (_ctrl.value + deltaPages).clamp(0.0, maxIdx);
   }
 
   void _onDragEnd(DragEndDetails details, double width) {
     if (!_dragging) return;
     _dragging = false;
+    _rawOverscroll = 0.0;
     final maxIdx = widget.children.length - 1;
     final pxPerSec = details.primaryVelocity ?? 0.0;
     final unitVelocity = width > 0 ? -pxPerSec / width : 0.0;
 
-    // Velocity-aware projection: fast flicks advance 1 tab cleanly; gentle drags
-    // settle to nearest tab using natural physics momentum.
+    // Apple-style momentum projection: feels effortless on both gentle flicks
+    // and slow deliberate drags.
     int target;
-    if (pxPerSec.abs() > 360.0) {
+    if (pxPerSec.abs() > 300.0) {
       target = pxPerSec < 0
           ? (_ctrl.value.floor() + 1).clamp(0, maxIdx)
           : (_ctrl.value.ceil() - 1).clamp(0, maxIdx);
     } else {
-      final projected = _ctrl.value + unitVelocity * 0.12;
+      final projected = _ctrl.value + unitVelocity * 0.16;
       target = projected.round().clamp(0, maxIdx);
     }
 
@@ -203,11 +276,19 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
   void _onDragCancel() {
     if (!_dragging) return;
     _dragging = false;
+    _rawOverscroll = 0.0;
     _springTo(widget.index.toDouble(), velocity: 0.0);
   }
 
   @override
   Widget build(BuildContext context) {
+    // Wrap each tab in a stable RepaintBoundary once per build (NOT per frame).
+    final wrappedChildren = List<Widget>.generate(
+      widget.children.length,
+      (i) => RepaintBoundary(child: widget.children[i]),
+      growable: false,
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -225,32 +306,36 @@ class _NiriViewportStripState extends State<NiriViewportStrip>
               animation: _ctrl,
               builder: (context, _) {
                 final pos = _ctrl.value;
+                // Floating column separation factor: 0.0 at rest, peaks smoothly mid-glide
+                final frac = (pos - pos.round()).abs();
+                final motionLift = (frac * 2.0).clamp(0.0, 1.0);
+                final gutter = 12.0 * motionLift;
+
                 return Stack(
                   fit: StackFit.expand,
-                  children: List.generate(widget.children.length, (i) {
+                  children: List.generate(wrappedChildren.length, (i) {
                     final delta = i - pos;
-                    final visible = delta.abs() < 1.08;
+                    final visible = delta.abs() < 1.12;
+                    final dist = delta.abs().clamp(0.0, 1.0);
+                    // Subtle spatial depth breathing: active stays ~1.0, moving glides to 0.974
+                    final scale = 1.0 - (0.026 * motionLift * (0.35 + 0.65 * dist));
+                    final radius = 12.0 * motionLift;
+
                     return Offstage(
                       offstage: !visible,
                       child: IgnorePointer(
-                        ignoring: delta.abs() > 0.15,
+                        ignoring: dist > 0.15,
                         child: Transform.translate(
-                          offset: Offset(delta * width, 0),
-                          child: RepaintBoundary(
-                            child: DecoratedBox(
-                              position: DecorationPosition.foreground,
-                              decoration: BoxDecoration(
-                                border: delta.abs() > 0.002 && i > 0
-                                    ? Border(
-                                        left: BorderSide(
-                                          color: widget.dividerColor,
-                                          width: 1.0,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              child: widget.children[i],
-                            ),
+                          offset: Offset(delta * (width + gutter), 0),
+                          child: Transform.scale(
+                            scale: scale,
+                            child: radius > 0.25
+                                ? ClipRRect(
+                                    borderRadius:
+                                        BorderRadius.circular(radius),
+                                    child: wrappedChildren[i],
+                                  )
+                                : wrappedChildren[i],
                           ),
                         ),
                       ),
