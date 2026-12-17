@@ -20,6 +20,7 @@ class AppState {
   Set<String> dismissedSmsKeys; // v2.4 左滑删除/忽略的短信指纹黑名单
   List<FinanceAccount> accounts; // v4.0 资产与负债账户（银行卡/电子钱包/投资/信用卡）
   double monthlyBudget; // v4.0 月度开支限额
+  Map<String, double> manualInvestments; // v4.2 按月手动设置的投资金额（YYYY-MM -> 金额）
   String updatedAt; // ISO8601 时间戳（用于多端 WebDAV 智能合并）
 
   AppState({
@@ -32,11 +33,13 @@ class AppState {
     Set<String>? dismissedSmsKeys,
     List<FinanceAccount>? accounts,
     this.monthlyBudget = 3000.0,
+    Map<String, double>? manualInvestments,
     this.updatedAt = '',
   })  : expenses = expenses ?? [],
         tasks = tasks ?? [],
         dismissedSmsKeys = dismissedSmsKeys ?? {},
-        accounts = accounts ?? [];
+        accounts = accounts ?? [],
+        manualInvestments = manualInvestments ?? {};
 }
 
 class Store {
@@ -94,6 +97,7 @@ class Store {
       'dismissedSmsKeys': state.dismissedSmsKeys.toList(),
       'accounts': state.accounts.map((a) => a.toJson()).toList(),
       'monthlyBudget': state.monthlyBudget,
+      'manualInvestments': state.manualInvestments,
     };
     return const JsonEncoder.withIndent('  ').convert(data);
   }
@@ -197,6 +201,16 @@ class Store {
         }
       }
       final monthlyBudget = (data['monthlyBudget'] as num?)?.toDouble() ?? 3000.0;
+      final manualInvestments = <String, double>{};
+      if (data['manualInvestments'] is Map) {
+        (data['manualInvestments'] as Map).forEach((k, v) {
+          final key = k.toString();
+          final val = (v as num?)?.toDouble();
+          if (RegExp(r'^\d{4}-\d{2}$').hasMatch(key) && val != null && val >= 0) {
+            manualInvestments[key] = val;
+          }
+        });
+      }
 
       final updatedAt = data['updatedAt']?.toString() ??
           data['exportedAt']?.toString() ??
@@ -212,6 +226,7 @@ class Store {
         dismissedSmsKeys: dismissedSmsKeys,
         accounts: accounts,
         monthlyBudget: monthlyBudget > 0 ? monthlyBudget : 3000.0,
+        manualInvestments: manualInvestments,
         updatedAt: updatedAt,
       );
     } catch (_) {
@@ -322,6 +337,10 @@ class Store {
       dismissedSmsKeys: mergedDismissed,
       accounts: accMap.values.toList(),
       monthlyBudget: useRemoteSettings ? remote.monthlyBudget : local.monthlyBudget,
+      manualInvestments: <String, double>{
+        ...remote.manualInvestments,
+        ...local.manualInvestments,
+      },
       updatedAt: DateTime.now().toIso8601String(),
     );
   }
@@ -343,6 +362,7 @@ class Store {
       'dismissedSmsKeys': state.dismissedSmsKeys.toList(),
       'accounts': state.accounts.map((a) => a.toJson()).toList(),
       'monthlyBudget': state.monthlyBudget,
+      'manualInvestments': state.manualInvestments,
     };
     await prefs.setString(_key, jsonEncode(data));
   }

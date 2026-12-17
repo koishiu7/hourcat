@@ -144,6 +144,7 @@ class FinanceBalanceSummary {
     required List<ExpenseRecord> expenses,
     required List<FinanceAccount> accounts,
     required double monthlyBudget,
+    double? manualInvestment,
     DayType Function(String)? dayTypeResolver,
   }) {
     final summary = Pay.summarize(
@@ -185,7 +186,7 @@ class FinanceBalanceSummary {
       salaryIncome: salaryIncome,
       extraIncome: 0,
       monthlyExpense: expSum,
-      monthlyInvestment: invSum,
+      monthlyInvestment: manualInvestment ?? invSum,
       monthlyBudget: monthlyBudget,
       liquidAssets: liquid,
       investmentAssets: invest,

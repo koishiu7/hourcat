@@ -1006,11 +1006,11 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 14),
           Text(
             tr.t(
-              'EndShift v4.1.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
+              'EndShift v4.2.0 · Swiss Industrial Shift, Payroll & Weather Terminal\n'
                   'Color-coded 7-day weather & astronomy, expandable calendar with daily tasks & SMS extraction, hardened WebDAV sync & JSON/CSV file import.',
-              'EndShift v4.1.0 · 终末地瑞士平面工业工时与气象终端\n'
+              'EndShift v4.2.0 · 终末地瑞士平面工业工时与气象终端\n'
                   '支持气象语义色阶、可展开大日历与短信待办日志、静谧休息色、加固版 WebDAV 同步与本地 JSON/CSV 文件直接导入。',
-              'EndShift v4.1.0 · 終末地瑞士平面工業工時與氣象終端\n'
+              'EndShift v4.2.0 · 終末地瑞士平面工業工時與氣象終端\n'
                   '支援氣象語意色階、可展開大日曆與簡訊待辦日誌、靜謐休息色、加固版 WebDAV 同步與本地 JSON/CSV 檔案直接匯入。',
             ),
             style: TextStyle(fontSize: 11, color: pal.ink2, height: 1.5),

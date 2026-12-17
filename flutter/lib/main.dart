@@ -24,17 +24,26 @@ class HourCatApp extends StatefulWidget {
   State<HourCatApp> createState() => _HourCatAppState();
 }
 
-class _HourCatAppState extends State<HourCatApp> {
+class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
   final AppController _controller = AppController();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller.init();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _controller.loaded) {
+      _controller.checkAutoClockIn();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
   }

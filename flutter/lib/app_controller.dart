@@ -75,6 +75,18 @@ class AppController extends ChangeNotifier {
   List<FinanceAccount> get accounts => _state.accounts;
   double get monthlyBudget => _state.monthlyBudget;
 
+  double? manualInvestmentFor(String month) => _state.manualInvestments[month];
+
+  void setMonthlyInvestment(String month, double? amount) {
+    if (amount == null || amount < 0) {
+      _state.manualInvestments.remove(month);
+    } else {
+      _state.manualInvestments[month] = amount;
+    }
+    save();
+    notifyListeners();
+  }
+
   FinanceBalanceSummary get financeSummary => FinanceBalanceSummary.compute(
         month: _state.month,
         records: _state.records,
@@ -82,6 +94,7 @@ class AppController extends ChangeNotifier {
         expenses: _state.expenses,
         accounts: _state.accounts,
         monthlyBudget: _state.monthlyBudget,
+        manualInvestment: _state.manualInvestments[_state.month],
         dayTypeResolver: CalendarData.typeOf,
       );
   String get city => cityInfo.name;
@@ -475,17 +488,20 @@ class AppController extends ChangeNotifier {
 
   WorkRecord? todayRecord() => recordForDate(Pay.dateKey(DateTime.now()));
 
-  void _autoStartCheck() {
-    final today = Pay.dateKey(DateTime.now());
-    if (isRestDay(today)) return;
-    if (todayRecord() != null) return;
-    final dayType = CalendarData.typeOf(today);
-    if (dayType == DayType.weekend || dayType == DayType.holiday) return;
+  /// 供冷启动、App 前台恢复与首页跨点时钟调用的全生命周期自动打卡检查
+  bool checkAutoClockIn([DateTime? nowOverride]) => _autoStartCheck(nowOverride);
 
-    final now = DateTime.now();
+  bool _autoStartCheck([DateTime? nowOverride]) {
+    final now = nowOverride ?? DateTime.now();
+    final today = Pay.dateKey(now);
+    if (isRestDay(today)) return false;
+    if (recordForDate(today) != null) return false;
+    final dayType = CalendarData.typeOf(today);
+    if (dayType == DayType.weekend || dayType == DayType.holiday) return false;
+
     final nowMin = now.hour * 60 + now.minute;
     final shiftIn = Pay.toMinutes(_state.settings.shiftAMIn) ?? 0;
-    if (nowMin < shiftIn) return;
+    if (nowMin < shiftIn) return false;
 
     _state.records.add(WorkRecord(
       id: '${now.millisecondsSinceEpoch}',
@@ -499,6 +515,7 @@ class AppController extends ChangeNotifier {
     ));
     save();
     notifyListeners();
+    return true;
   }
 
   Future<void> punchInNow() async {

@@ -26,12 +26,26 @@ class _HomePageState extends State<HomePage> {
   Timer? _timer;
   final Set<String> _completingTaskIds = {};
   DateTime _now = DateTime.now();
+  int _lastCheckedMinute = -1;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.controller.loaded) {
+        widget.controller.checkAutoClockIn();
+      }
+    });
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (!mounted) return;
+      final now = DateTime.now();
+      setState(() => _now = now);
+      if (now.minute != _lastCheckedMinute) {
+        _lastCheckedMinute = now.minute;
+        if (widget.controller.loaded) {
+          widget.controller.checkAutoClockIn(now);
+        }
+      }
     });
   }
 

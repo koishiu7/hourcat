@@ -1,15 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../theme.dart';
-import '../ef/marks.dart';
 import '../ef/tokens.dart';
-import 'endfield_widgets.dart';
 
-/// EndShift v4.1 · 终末地模块化中枢壳层
-/// 1. PopScope 拦截 Android 系统返回手势/物理返回键 -> 平滑退回中枢首页（不误退 App）
-/// 2. 交互式右滑返回（实时跟手位移动画 + 左侧切角回退拉条 + 触觉棘轮反馈 + 与纵向列表零冲突）
-/// 3. 终末地深炭黑常驻指令栏（Light/Dark 双主题统一深色 `#161616` + 酸黄当前区锚块 + `[01]–[04]` 兄弟模块一键切换）
-/// 4. 非对称机械转场（入场 `Ef.snap` 260ms / 退场 `Ef.mech` 190ms）
+/// EndShift v4.2 · 边角探索子模块元数据
 class EfHubModuleSpec {
   final int id;
   final String code;
@@ -24,14 +17,16 @@ class EfHubModuleSpec {
   });
 }
 
+/// EndShift v4.2 · 双层视差外壳（主屏常驻底层 -22%→0% 视差 + 详情浮层自带顶栏 1:1 跟手右滑返回）
+/// 彻底消除 v4.1 顶栏突然插入导致的 44px 布局跳动与二次动画。
 class EfHubShell extends StatefulWidget {
-  final int activeModule; // 0 = Hub Index, 1..N = Sub-modules
+  final int activeModule;
   final String hubTitle;
   final String backLabel;
   final List<EfHubModuleSpec> modules;
   final ValueChanged<int> onSelectModule;
   final Widget hubBody;
-  final Widget Function(int moduleId) moduleBuilder;
+  final Widget Function(int module) moduleBuilder;
 
   const EfHubShell({
     super.key,
@@ -50,385 +45,267 @@ class EfHubShell extends StatefulWidget {
 
 class _EfHubShellState extends State<EfHubShell>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _dragCtrl;
-  bool _isDragging = false;
-  bool _thresholdCrossed = false;
-  double _dragDistance = 0.0;
+  late final AnimationController _ctrl;
+  int _renderedModule = 0;
+  bool _dragging = false;
 
   @override
   void initState() {
     super.initState();
-    _dragCtrl = AnimationController(
+    _renderedModule = widget.activeModule;
+    _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
-      value: 0.0,
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 220),
+      value: widget.activeModule == 0 ? 0.0 : 1.0,
     );
+    _ctrl.addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && mounted) {
+        if (widget.activeModule == 0 && _renderedModule != 0) {
+          setState(() => _renderedModule = 0);
+        }
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant EfHubShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeModule != oldWidget.activeModule) {
+      if (widget.activeModule != 0) {
+        _renderedModule = widget.activeModule;
+        if (_ctrl.value < 1.0) {
+          _ctrl.forward();
+        }
+      } else {
+        if (_ctrl.value > 0.0) {
+          _ctrl.reverse();
+        } else {
+          _renderedModule = 0;
+        }
+      }
+    }
   }
 
   @override
   void dispose() {
-    _dragCtrl.dispose();
+    _ctrl.dispose();
     super.dispose();
   }
 
-  void _returnToHub() {
-    if (widget.activeModule == 0) return;
-    HapticFeedback.selectionClick();
-    _dragCtrl.value = 0.0;
-    _isDragging = false;
-    _thresholdCrossed = false;
-    widget.onSelectModule(0);
+  void _triggerBack() {
+    if (widget.activeModule != 0) {
+      widget.onSelectModule(0);
+    } else if (_ctrl.value > 0.0) {
+      _ctrl.reverse();
+    }
   }
 
-  void _onDragStart(DragStartDetails details) {
-    if (widget.activeModule == 0) return;
-    _isDragging = true;
-    _thresholdCrossed = false;
-    _dragDistance = 0.0;
+  void _handleDragStart(DragStartDetails details) {
+    if (_renderedModule == 0) return;
+    _dragging = true;
   }
 
-  void _onDragUpdate(DragUpdateDetails details, double width) {
-    if (!_isDragging || widget.activeModule == 0 || width <= 0) return;
+  void _handleDragUpdate(DragUpdateDetails details, double width) {
+    if (!_dragging || width <= 0) return;
     final dx = details.primaryDelta ?? 0.0;
-    _dragDistance = (_dragDistance + dx).clamp(0.0, width);
-    final progress = (_dragDistance / width).clamp(0.0, 1.0);
-    _dragCtrl.value = progress;
+    // 向右拖动减小 _ctrl.value（浮层右滑退出，底层主屏视差滑入）
+    final next = (_ctrl.value - dx / width).clamp(0.0, 1.0);
+    _ctrl.value = next;
+  }
 
-    if (progress >= 0.28 && !_thresholdCrossed) {
-      _thresholdCrossed = true;
-      HapticFeedback.selectionClick();
-    } else if (progress < 0.25 && _thresholdCrossed) {
-      _thresholdCrossed = false;
+  void _handleDragEnd(DragEndDetails details) {
+    if (!_dragging) return;
+    _dragging = false;
+    final velocity = details.primaryVelocity ?? 0.0;
+    if (velocity > 420.0 || _ctrl.value < 0.68) {
+      _ctrl.reverse();
+      if (widget.activeModule != 0) {
+        widget.onSelectModule(0);
+      }
+    } else {
+      _ctrl.forward();
     }
   }
 
-  void _onDragEnd(DragEndDetails details) {
-    if (!_isDragging || widget.activeModule == 0) return;
-    _isDragging = false;
-    final velocity = details.primaryVelocity ?? 0.0;
-    final shouldPop = _dragCtrl.value >= 0.28 || velocity >= 520.0;
-    if (shouldPop) {
-      _dragCtrl
-          .animateTo(1.0,
-              duration: const Duration(milliseconds: 150), curve: Ef.mech)
-          .whenComplete(() {
-        if (!mounted) return;
-        _returnToHub();
-      });
-    } else {
-      _dragCtrl.animateTo(0.0,
-          duration: const Duration(milliseconds: 200), curve: Ef.snap);
-    }
+  void _handleDragCancel() {
+    if (!_dragging) return;
+    _dragging = false;
+    _ctrl.forward();
   }
 
   @override
   Widget build(BuildContext context) {
     final pal = EndShiftColors.of(context);
-    final inSub = widget.activeModule != 0;
 
     return PopScope(
-      canPop: !inSub,
+      canPop: widget.activeModule == 0,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        _returnToHub();
+        if (!didPop && widget.activeModule != 0) {
+          _triggerBack();
+        }
       },
-      child: Scaffold(
-        backgroundColor: pal.paper,
-        body: EfStageBackground(
-          child: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                const EfTriStrip(height: 3),
-                if (inSub) _buildEndfieldCommandBar(pal),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (ctx, constraints) {
-                      final w = constraints.maxWidth;
-                      return AnimatedSwitcher(
-                        duration: Ef.d(context, const Duration(milliseconds: 260)),
-                        reverseDuration:
-                            Ef.d(context, const Duration(milliseconds: 190)),
-                        switchInCurve: Ef.snap,
-                        switchOutCurve: Ef.mech,
-                        layoutBuilder: (currentChild, previousChildren) {
-                          return Stack(
-                            fit: StackFit.expand,
-                            alignment: Alignment.topLeft,
-                            children: [
-                              ...previousChildren,
-                              ?currentChild,
-                            ],
-                          );
-                        },
-                        transitionBuilder: (child, anim) {
-                          final isHub = child.key == const ValueKey('hub_0');
-                          final offsetTween = isHub
-                              ? Tween<Offset>(
-                                  begin: const Offset(-0.08, 0),
-                                  end: Offset.zero,
-                                )
-                              : Tween<Offset>(
-                                  begin: const Offset(0.14, 0),
-                                  end: Offset.zero,
-                                );
-                          return SlideTransition(
-                            position: anim.drive(offsetTween),
-                            child: FadeTransition(
-                              opacity: anim,
-                              child: child,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              final t = _dragging
+                  ? _ctrl.value
+                  : Curves.easeOutCubic.transform(_ctrl.value);
+              final showOverlay = _renderedModule != 0 &&
+                  (_ctrl.value > 0.001 || widget.activeModule != 0);
+
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  // 底层：完整主屏常驻（-22% → 0% 平滑视差 + 轻暗幕，无任何高度跳变）
+                  IgnorePointer(
+                    ignoring: t > 0.02,
+                    child: Transform.translate(
+                      offset: Offset(-0.22 * width * t, 0),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          widget.hubBody,
+                          if (t > 0.001)
+                            ColoredBox(
+                              color: Colors.black
+                                  .withValues(alpha: (0.34 * t).clamp(0.0, 0.34)),
                             ),
-                          );
-                        },
-                        child: !inSub
-                            ? KeyedSubtree(
-                                key: const ValueKey('hub_0'),
-                                child: widget.hubBody,
-                              )
-                            : KeyedSubtree(
-                                key: ValueKey('mod_${widget.activeModule}'),
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onHorizontalDragStart: _onDragStart,
-                                  onHorizontalDragUpdate: (d) =>
-                                      _onDragUpdate(d, w),
-                                  onHorizontalDragEnd: _onDragEnd,
-                                  onHorizontalDragCancel: () {
-                                    _isDragging = false;
-                                    _dragCtrl.animateTo(0.0,
-                                        duration:
-                                            const Duration(milliseconds: 180),
-                                        curve: Ef.snap);
-                                  },
-                                  child: AnimatedBuilder(
-                                    animation: _dragCtrl,
-                                    builder: (_, child) {
-                                      final v = _dragCtrl.value;
-                                      return Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          if (v > 0.005)
-                                            IgnorePointer(
-                                              child: Container(
-                                                color: Colors.black.withValues(
-                                                    alpha: 0.18 * (1.0 - v)),
-                                              ),
-                                            ),
-                                          Transform.translate(
-                                            offset: Offset(v * w * 0.72, 0),
-                                            child: child,
-                                          ),
-                                          if (v > 0.02)
-                                            Positioned(
-                                              left: 0,
-                                              top: constraints.maxHeight * 0.42,
-                                              child: IgnorePointer(
-                                                child: Opacity(
-                                                  opacity:
-                                                      (v * 3.2).clamp(0.0, 1.0),
-                                                  child: Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 10,
-                                                      vertical: 8,
-                                                    ),
-                                                    decoration: ShapeDecoration(
-                                                      color: v >= 0.28
-                                                          ? pal.signal
-                                                          : Ef.commandBar,
-                                                      shape: efCut(
-                                                          tr: Ef.cutSmall,
-                                                          br: Ef.cutSmall),
-                                                    ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .keyboard_double_arrow_left_sharp,
-                                                          size: 14,
-                                                          color: v >= 0.28
-                                                              ? pal.onSignal
-                                                              : Colors.white,
-                                                        ),
-                                                        const SizedBox(width: 4),
-                                                        Text(
-                                                          widget.backLabel,
-                                                          style: EfMono.tag(
-                                                            10,
-                                                            weight:
-                                                                FontWeight.w800,
-                                                            color: v >= 0.28
-                                                                ? pal.onSignal
-                                                                : Colors.white,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      );
-                                    },
-                                    child: widget
-                                        .moduleBuilder(widget.activeModule),
-                                  ),
-                                ),
-                              ),
-                      );
-                    },
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
-          ),
-        ),
+
+                  // 顶层：详情浮层（自带 #161616 工业指挥顶栏 + 1:1 跟手右滑返回）
+                  if (showOverlay)
+                    Transform.translate(
+                      offset: Offset(width * (1.0 - t), 0),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: _handleDragStart,
+                        onHorizontalDragUpdate: (d) =>
+                            _handleDragUpdate(d, width),
+                        onHorizontalDragEnd: _handleDragEnd,
+                        onHorizontalDragCancel: _handleDragCancel,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: pal.paper,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                    alpha: (0.45 * t).clamp(0.0, 0.45)),
+                                blurRadius: 18,
+                                offset: const Offset(-4, 0),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildDetailCommandBar(pal),
+                              Expanded(
+                                child: widget.moduleBuilder(_renderedModule),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
 
-  /// 终末地常驻深色指令栏（Light / Dark 均为 `#161616` 深炭黑底 + 酸黄当前区锚块 + 兄弟模块快切）
-  Widget _buildEndfieldCommandBar(EndShiftColors pal) {
-    final activeSpec = widget.modules.firstWhere(
-      (m) => m.id == widget.activeModule,
-      orElse: () => widget.modules.first,
-    );
-
+  Widget _buildDetailCommandBar(EndShiftColors pal) {
     return Container(
+      height: 44,
       color: Ef.commandBar,
-      padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
         children: [
-          Row(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _returnToHub,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                  decoration: ShapeDecoration(
-                    color: const Color(0xFF28292C),
-                    shape: efCut(
-                      br: 6,
-                      side: const BorderSide(color: Color(0xFF45474C)),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.arrow_back_sharp,
-                          size: 13, color: Colors.white),
-                      const SizedBox(width: 4),
-                      Text(
-                        widget.backLabel,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: ShapeDecoration(
-                  color: pal.signal,
-                  shape: efCut(br: 5),
-                ),
-                child: Text(
-                  activeSpec.code,
-                  style: EfMono.tag(
-                    10,
-                    weight: FontWeight.w900,
-                    color: pal.onSignal,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  activeSpec.fullTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-              // 右滑返回提示徽章
-              Row(
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _triggerBack,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.swipe_right_alt_sharp,
-                      size: 13, color: Colors.white.withValues(alpha: 0.55)),
-                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.arrow_back_sharp,
+                    size: 16,
+                    color: pal.signal,
+                  ),
+                  const SizedBox(width: 5),
                   Text(
-                    'SWIPE',
+                    widget.backLabel,
                     style: EfMono.tag(
-                      8.5,
-                      weight: FontWeight.w700,
-                      color: Colors.white.withValues(alpha: 0.55),
+                      10.5,
+                      weight: FontWeight.w800,
+                      color: Colors.white,
                     ),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-          const SizedBox(height: 6),
-          // 兄弟模块一键横切条（无需先回首页）
-          Row(
-            children: widget.modules.map((m) {
-              final selected = m.id == widget.activeModule;
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    if (!selected) {
-                      HapticFeedback.selectionClick();
-                      widget.onSelectModule(m.id);
-                    }
-                  },
-                  child: Container(
-                    margin: EdgeInsets.only(
-                        right: m.id == widget.modules.last.id ? 0 : 4),
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    decoration: BoxDecoration(
-                      color: selected
-                          ? pal.signal
-                          : const Color(0xFF222326),
-                      border: Border.all(
-                        color: selected
-                            ? pal.signal
-                            : const Color(0xFF3A3C40),
+          const SizedBox(width: 8),
+          Container(width: 1, height: 18, color: Colors.white24),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: widget.modules.map((m) {
+                  final active = m.id == _renderedModule;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: GestureDetector(
+                      onTap: () => widget.onSelectModule(m.id),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: active ? pal.signal : Colors.white10,
+                          border: Border.all(
+                            color: active ? pal.signal : Colors.white24,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              m.code,
+                              style: EfMono.tag(
+                                9,
+                                weight: FontWeight.w900,
+                                color: active ? pal.onSignal : pal.signal,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              m.shortLabel,
+                              style: EfMono.tag(
+                                9.5,
+                                weight: FontWeight.w800,
+                                color: active ? pal.onSignal : Colors.white70,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      m.shortLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                        color: selected
-                            ? pal.onSignal
-                            : Colors.white.withValues(alpha: 0.78),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
+                  );
+                }).toList(),
+              ),
+            ),
           ),
         ],
       ),
@@ -436,170 +313,58 @@ class _EfHubShellState extends State<EfHubShell>
   }
 }
 
-/// 终末地工业切角模块瓷砖：切角 = 可交互、墨黑 No.0X 编号块、克制单亮色、按压棘轮反馈
-class EfChamferModuleTile extends StatefulWidget {
-  final EndShiftColors pal;
-  final String code;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String metric;
-  final bool highlightAction; // 仅主推/待处理项使用酸黄锚点，严控彩虹杂色
+/// EndShift v4.2 · 边角探索锚点（克制的右上/左下角落胶囊，不抢主屏焦点）
+class EfCornerAnchor extends StatelessWidget {
+  final String label;
   final VoidCallback onTap;
+  final IconData? icon;
+  final bool accent;
 
-  const EfChamferModuleTile({
+  const EfCornerAnchor({
     super.key,
-    required this.pal,
-    required this.code,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.metric,
-    this.highlightAction = false,
+    required this.label,
     required this.onTap,
+    this.icon,
+    this.accent = false,
   });
 
   @override
-  State<EfChamferModuleTile> createState() => _EfChamferModuleTileState();
-}
-
-class _EfChamferModuleTileState extends State<EfChamferModuleTile> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final pal = widget.pal;
-    final traceColor = widget.highlightAction
-        ? pal.signal
-        : (pal.isDark ? pal.signal : pal.ink);
+    final pal = EndShiftColors.of(context);
+    final bg = accent ? pal.signal : pal.panel;
+    final fg = accent ? pal.onSignal : pal.ink;
+    final border = accent ? pal.signal : pal.rule;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTap: () {
-        HapticFeedback.selectionClick();
-        widget.onTap();
-      },
-      child: AnimatedContainer(
-        duration: Ef.press,
-        curve: Ef.mech,
-        transform: _pressed
-            ? Matrix4.translationValues(0, 1.5, 0)
-            : Matrix4.identity(),
-        decoration: ShapeDecoration(
-          color: _pressed ? pal.subPanel : pal.panel,
-          shape: efCut(
-            br: 14,
-            side: BorderSide(
-              color: _pressed ? pal.ink : pal.rule,
-              width: 1.0,
-            ),
-          ),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: bg,
+          border: Border.all(color: border),
         ),
-        child: Stack(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // 顶部细长示踪条（浅色墨黑 / 深色酸黄 / 高亮态酸黄）
-            Positioned(
-              left: 0,
-              top: 0,
-              width: 44,
-              height: 3,
-              child: ColoredBox(color: traceColor),
-            ),
-            // 右上角微弱 45° 工业斜线纹理区
-            const Positioned(
-              right: 0,
-              top: 0,
-              width: 34,
-              height: 22,
-              child: EfHatch(spacing: 7.5),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: ShapeDecoration(
-                          color: widget.highlightAction
-                              ? pal.signal
-                              : (pal.isDark ? const Color(0xFF33353A) : pal.ink),
-                          shape: efCut(br: 4),
-                        ),
-                        child: Text(
-                          'No.${widget.code}',
-                          style: EfMono.tag(
-                            9.5,
-                            weight: FontWeight.w800,
-                            color: widget.highlightAction
-                                ? pal.onSignal
-                                : Colors.white,
-                          ),
-                        ),
-                      ),
-                      const Spacer(),
-                      Icon(widget.icon, size: 17, color: pal.ink),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: pal.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    widget.subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: pal.ink2,
-                      height: 1.25,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.only(top: 6),
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: pal.rule)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            widget.metric,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: EfMono.num(
-                              11.5,
-                              weight: FontWeight.w800,
-                              color: pal.ink,
-                            ),
-                          ),
-                        ),
-                        Icon(
-                          Icons.north_east_sharp,
-                          size: 13,
-                          color: pal.ink2,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            if (icon != null) ...[
+              Icon(icon, size: 12, color: fg),
+              const SizedBox(width: 4),
+            ],
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: EfMono.tag(
+                10,
+                weight: FontWeight.w800,
+                color: fg,
               ),
             ),
+            if (icon == null) ...[
+              const SizedBox(width: 3),
+              Icon(Icons.north_east_sharp, size: 11, color: fg),
+            ],
           ],
         ),
       ),
@@ -607,10 +372,10 @@ class _EfChamferModuleTileState extends State<EfChamferModuleTile> {
   }
 }
 
-/// 工业阶梯进度条 + Monarch 风格「本月日期进度标尺（Pace Tick）」
+/// EndShift v4.2 · 日期进度标尺预算条（实时对比消费进度 vs 当月已过天数标尺）
 class EfPaceBudgetBar extends StatelessWidget {
-  final double usageRatio; // 0.0 .. >1.0
-  final double dayPaceRatio; // 0.0 .. 1.0 (当前日期在本月所占比例)
+  final double usageRatio;
+  final double dayPaceRatio;
   final Color fillColor;
   final EndShiftColors pal;
 
@@ -625,35 +390,29 @@ class EfPaceBudgetBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final clampedUsage = usageRatio.clamp(0.0, 1.0);
-    final clampedPace = dayPaceRatio.clamp(0.03, 0.97);
+    final clampedPace = dayPaceRatio.clamp(0.02, 0.98);
 
-    return SizedBox(
-      height: 14,
-      child: LayoutBuilder(
-        builder: (_, constraints) {
-          final w = constraints.maxWidth;
-          final paceX = w * clampedPace;
-          return Stack(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final markerLeft = (w * clampedPace - 1.0).clamp(0.0, w - 2.0);
+        return SizedBox(
+          height: 14,
+          child: Stack(
             alignment: Alignment.centerLeft,
             children: [
-              // 底层轨道
               Container(
-                height: 7,
+                height: 6,
                 width: w,
-                decoration: BoxDecoration(
-                  color: pal.subPanel,
-                  border: Border.all(color: pal.rule, width: 0.8),
-                ),
+                color: pal.subPanel,
               ),
-              // 实际消耗进度
               Container(
-                height: 7,
+                height: 6,
                 width: w * clampedUsage,
                 color: fillColor,
               ),
-              // 当日节奏竖标（Pace Tick）
               Positioned(
-                left: (paceX - 1).clamp(0.0, w - 2),
+                left: markerLeft,
                 top: 0,
                 bottom: 0,
                 child: Container(
@@ -662,9 +421,9 @@ class EfPaceBudgetBar extends StatelessWidget {
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

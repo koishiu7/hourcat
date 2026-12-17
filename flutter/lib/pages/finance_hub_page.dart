@@ -97,302 +97,417 @@ class FinanceHubPage extends StatelessWidget {
         ? ((fs.monthlyInvestment / totalFlow) * 100).round().clamp(1, 100)
         : 1;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: EfSectionHeader(
-                  title: tr.t('Finance Ledger', '财务中枢', '財務中樞'),
-                ),
+    // 本月开支分类分布（直接展示在财务主屏中央，零四宫格偷懒菜单）
+    final monthExpenses = c.expenses
+        .where((e) =>
+            !e.isExcludedSavings &&
+            ExpenseCategory.fromId(e.category) != ExpenseCategory.investment &&
+            e.date.startsWith(c.state.month))
+        .toList();
+    final catTotals = <ExpenseCategory, double>{};
+    double monthExpTotal = 0;
+    for (final e in monthExpenses) {
+      final rc = ExpenseCategory.fromId(e.category);
+      catTotals[rc] = (catTotals[rc] ?? 0) + e.amount;
+      monthExpTotal += e.amount;
+    }
+    final sortedCats = catTotals.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final topCats = sortedCats.take(5).toList();
+    final hasManualInv = c.manualInvestmentFor(c.state.month) != null;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+      children: [
+        // 顶栏：左侧标题 + 右上角克制边角探索锚点（短信 & 净资产资产负债表）
+        Row(
+          children: [
+            Expanded(
+              child: EfSectionHeader(
+                title: tr.t('Finance', '财务', '財務'),
               ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 112,
-                child: EfChamferButton(
-                  label: tr.t('Bank SMS', '银行短信', '銀行簡訊'),
-                  icon: Icons.sms_outlined,
-                  style: EfActionStyle.secondary,
-                  height: 36,
-                  onTap: () => _showBankSmsDialog(context, pal, tr, c),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          EfMonthNavigator(controller: c),
-          const SizedBox(height: 10),
-          // 终末地 Console 财务总览板：深色遥测顶条 + 三侧天平 + 日期进度标尺限额条
-          Container(
-            decoration: BoxDecoration(
-              color: pal.panel,
-              border: Border.all(color: pal.rule),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: Ef.commandBar,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  child: Row(
-                    children: [
-                      Container(width: 6, height: 6, color: pal.signal),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          tr.t('3-SIDE BALANCE SCALE', '三侧天平 · 收入 / 开支 / 投资', '三側天平 · 收入 / 開支 / 投資'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: EfMono.tag(9.5, weight: FontWeight.w800, color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
+            EfCornerAnchor(
+              label: tr.t('SMS', '短信', '簡訊'),
+              icon: Icons.sms_outlined,
+              onTap: () => _showBankSmsDialog(context, pal, tr, c),
+            ),
+            const SizedBox(width: 6),
+            EfCornerAnchor(
+              label: tr.t(
+                'Net ${Pay.money(fs.netWorth)}',
+                '净资产 ${Pay.money(fs.netWorth)}',
+                '淨資產 ${Pay.money(fs.netWorth)}',
+              ),
+              accent: true,
+              onTap: () => c.setFinanceModule(2),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        EfMonthNavigator(controller: c),
+        const SizedBox(height: 10),
+
+        // 中央核心焦点 1：三侧收支天平（收入 / 开支 / 独立可编辑投资）+ 日期进度限额条
+        Container(
+          decoration: BoxDecoration(
+            color: pal.panel,
+            border: Border.all(color: pal.rule),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                color: Ef.commandBar,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    Container(width: 6, height: 6, color: pal.signal),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
                         tr.t(
-                          'NET ${Pay.money(fs.netWorth)}',
-                          '净资产 ${Pay.money(fs.netWorth)}',
-                          '淨資產 ${Pay.money(fs.netWorth)}',
+                          '3-SIDE SCALE · INCOME / EXPENSE / INVEST',
+                          '三侧天平 · 收入 / 开支 / 投资',
+                          '三側天平 · 收入 / 開支 / 投資',
                         ),
-                        style: EfMono.num(10, weight: FontWeight.w800, color: pal.signal),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: EfMono.tag(
+                          9.5,
+                          weight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => c.setFinanceModule(1),
+                      child: Text(
+                        tr.t('LIMIT ↗', '限额设置 ↗', '限額設定 ↗'),
+                        style: EfMono.tag(
+                          9.5,
+                          weight: FontWeight.w800,
+                          color: pal.signal,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _triCol(
-                              pal,
-                              tr.t('Income', '收入', '收入'),
-                              Pay.money(fs.totalIncome),
-                              pal.ink,
-                            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _triCol(
+                            pal,
+                            tr.t('Income', '收入', '收入'),
+                            Pay.money(fs.totalIncome),
+                            pal.ink,
                           ),
-                          Container(width: 1, height: 30, color: pal.rule),
-                          Expanded(
-                            child: _triCol(
-                              pal,
-                              tr.t('Expense', '开支', '開支'),
-                              Pay.money(fs.monthlyExpense),
-                              pal.danger,
-                            ),
+                        ),
+                        Container(width: 1, height: 34, color: pal.rule),
+                        Expanded(
+                          child: _triCol(
+                            pal,
+                            tr.t('Expense', '开支', '開支'),
+                            Pay.money(fs.monthlyExpense),
+                            pal.danger,
                           ),
-                          Container(width: 1, height: 30, color: pal.rule),
-                          Expanded(
+                        ),
+                        Container(width: 1, height: 34, color: pal.rule),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _showEditInvestmentDialog(
+                              context,
+                              pal,
+                              tr,
+                              c,
+                            ),
                             child: _triCol(
                               pal,
-                              tr.t('Invest', '投资', '投資'),
+                              hasManualInv
+                                  ? tr.t('Invest ✎', '投资(自设) ✎', '投資(自設) ✎')
+                                  : tr.t('Invest ✎', '投资 ✎', '投資 ✎'),
                               Pay.money(fs.monthlyInvestment),
                               const Color(0xFF0EA5E9),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 4,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              flex: incFlex,
-                              child: Container(color: pal.ink),
-                            ),
-                            const SizedBox(width: 2),
-                            Expanded(
-                              flex: expFlex,
-                              child: Container(color: pal.danger),
-                            ),
-                            const SizedBox(width: 2),
-                            Expanded(
-                              flex: invFlex,
-                              child: Container(color: const Color(0xFF0EA5E9)),
-                            ),
-                          ],
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 5,
+                      child: Row(
                         children: [
                           Expanded(
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    tr.t(
-                                      'Limit ${Pay.money(fs.monthlyBudget)}',
-                                      '限额 ${Pay.money(fs.monthlyBudget)}',
-                                      '限額 ${Pay.money(fs.monthlyBudget)}',
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: pal.ink2),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 5, vertical: 1),
-                                  color: pal.subPanel,
-                                  child: Text(
-                                    tr.t(
-                                      '${Pay.money(dailySafe)}/d',
-                                      '日均 ${Pay.money(dailySafe)}',
-                                      '日均 ${Pay.money(dailySafe)}',
-                                    ),
-                                    style: EfMono.tag(9,
-                                        weight: FontWeight.w800, color: pal.ink),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            flex: incFlex,
+                            child: Container(color: pal.ink),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            fs.isOverBudget
-                                ? tr.t(
-                                    'Over ${Pay.money(-fs.budgetRemaining)}',
-                                    '超支 ${Pay.money(-fs.budgetRemaining)}',
-                                    '超支 ${Pay.money(-fs.budgetRemaining)}',
-                                  )
-                                : tr.t(
-                                    'Left ${Pay.money(fs.budgetRemaining)}',
-                                    '剩 ${Pay.money(fs.budgetRemaining)}',
-                                    '剩 ${Pay.money(fs.budgetRemaining)}',
-                                  ),
-                            style: EfMono.num(10.5,
-                                weight: FontWeight.w900, color: budgetColor),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: expFlex,
+                            child: Container(color: pal.danger),
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(
+                            flex: invFlex,
+                            child: Container(color: const Color(0xFF0EA5E9)),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      EfPaceBudgetBar(
-                        usageRatio: fs.budgetUsageRatio,
-                        dayPaceRatio: dayPaceRatio,
-                        fillColor: budgetColor,
-                        pal: pal,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text(
-                '+',
-                style: EfMono.tag(11, weight: FontWeight.w900, color: pal.ink),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  tr.t('MODULES · TAP TO DRILL IN · SWIPE RIGHT TO RETURN', '专项模块 · 点选进入 · 右滑返回', '專項模組 · 點選進入 · 右滑返回'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: EfMono.tag(9.5, weight: FontWeight.w700, color: pal.ink2),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  tr.t(
+                                    'Limit ${Pay.money(fs.monthlyBudget)}',
+                                    '月限额 ${Pay.money(fs.monthlyBudget)}',
+                                    '月限額 ${Pay.money(fs.monthlyBudget)}',
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: pal.ink2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                color: pal.subPanel,
+                                child: Text(
+                                  tr.t(
+                                    '${Pay.money(dailySafe)}/d',
+                                    '日均 ${Pay.money(dailySafe)}',
+                                    '日均 ${Pay.money(dailySafe)}',
+                                  ),
+                                  style: EfMono.tag(
+                                    9,
+                                    weight: FontWeight.w800,
+                                    color: pal.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          fs.isOverBudget
+                              ? tr.t(
+                                  'Over ${Pay.money(-fs.budgetRemaining)}',
+                                  '超支 ${Pay.money(-fs.budgetRemaining)}',
+                                  '超支 ${Pay.money(-fs.budgetRemaining)}',
+                                )
+                              : tr.t(
+                                  'Left ${Pay.money(fs.budgetRemaining)}',
+                                  '剩 ${Pay.money(fs.budgetRemaining)}',
+                                  '剩 ${Pay.money(fs.budgetRemaining)}',
+                                ),
+                          style: EfMono.num(
+                            10.5,
+                            weight: FontWeight.w900,
+                            color: budgetColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    EfPaceBudgetBar(
+                      usageRatio: fs.budgetUsageRatio,
+                      dayPaceRatio: dayPaceRatio,
+                      fillColor: budgetColor,
+                      pal: pal,
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            tr.t(
+                              'Surplus ${Pay.money(fs.freeCashAfterInvest)} · Tap Invest to set manually',
+                              '结余 ${Pay.money(fs.freeCashAfterInvest)} · 点「投资」可单独设定金额',
+                              '結餘 ${Pay.money(fs.freeCashAfterInvest)} · 點「投資」可單獨設定金額',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: Column(
-              children: [
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: EfChamferModuleTile(
-                          pal: pal,
-                          code: '01',
-                          icon: Icons.balance_sharp,
-                          title: tr.t('Balance & Limit', '收支天平与限额', '收支天平與限額'),
-                          subtitle: tr.t('Income − Expense, invest & limit', '收入减开支结余、投资与月限额', '收入減開支結餘、投資與月限額'),
-                          metric: tr.t(
-                            'Surplus ${Pay.money(fs.netCashSurplus)}',
-                            '结余 ${Pay.money(fs.netCashSurplus)}',
-                            '結餘 ${Pay.money(fs.netCashSurplus)}',
-                          ),
-                          highlightAction: fs.isOverBudget,
-                          onTap: () => c.setFinanceModule(1),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: EfChamferModuleTile(
-                          pal: pal,
-                          code: '02',
-                          icon: Icons.account_balance_sharp,
-                          title: tr.t('Balance Sheet', '资产负债表', '資產負債表'),
-                          subtitle: tr.t('Cards, investments & liabilities', '储蓄卡/投资资产减信用卡负债', '儲蓄卡/投資資產減信用卡負債'),
-                          metric: tr.t(
-                            '${c.accounts.length} accounts',
-                            '${c.accounts.length} 个账户',
-                            '${c.accounts.length} 個帳戶',
-                          ),
-                          onTap: () => c.setFinanceModule(2),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: EfChamferModuleTile(
-                          pal: pal,
-                          code: '03',
-                          icon: Icons.pie_chart_sharp,
-                          title: tr.t('Spending Insights', '账单报表', '帳單報表'),
-                          subtitle: tr.t('Week/Month/Year donut & trends', '周/月/年环形图与分类排行', '週/月/年環形圖與分類排行'),
-                          metric: tr.t('W · M · Y', '周 · 月 · 年', '週 · 月 · 年'),
-                          highlightAction: true,
-                          onTap: () => c.setFinanceModule(3),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: EfChamferModuleTile(
-                          pal: pal,
-                          code: '04',
-                          icon: Icons.receipt_long_sharp,
-                          title: tr.t('Ledger & Import', '交易流水与导入', '交易流水與匯入'),
-                          subtitle: tr.t('WeChat/Alipay CSV, filter & edit', '微信/支付宝导入、筛选与收据', '微信/支付寶匯入、篩選與收據'),
-                          metric: tr.t(
-                            '${c.expenses.length} bills',
-                            '${c.expenses.length} 笔账单',
-                            '${c.expenses.length} 筆帳單',
-                          ),
-                          onTap: () => c.setFinanceModule(4),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        ),
+        const SizedBox(height: 10),
+
+        // 中央核心焦点 2：本月开支分类实时分布（直接呈现消费流向，角落可钻入周/月/年深度报表与流水）
+        Container(
+          decoration: BoxDecoration(
+            color: pal.panel,
+            border: Border.all(color: pal.rule),
           ),
-        ],
-      ),
-    );
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr.t(
+                        'Spending Breakdown · ${c.state.month}',
+                        '本月开支分布 · ${c.state.month}',
+                        '本月開支分佈 · ${c.state.month}',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: pal.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  EfCornerAnchor(
+                    label: tr.t('Insights', '周/月/年报表', '週/月/年報表'),
+                    onTap: () => c.setFinanceModule(3),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (topCats.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Column(
+                    children: [
+                      Text(
+                        tr.t(
+                          'No expenses recorded for ${c.state.month}',
+                          '${c.state.month} 暂无开支记录',
+                          '${c.state.month} 暫無開支記錄',
+                        ),
+                        style: TextStyle(fontSize: 12, color: pal.ink2),
+                      ),
+                      const SizedBox(height: 8),
+                      EfCornerAnchor(
+                        label: tr.t('Import WeChat / Alipay', '导入微信 / 支付宝账单', '匯入微信 / 支付寶帳單'),
+                        accent: true,
+                        onTap: () => c.setFinanceModule(4),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ...topCats.map((entry) {
+                  final cat = entry.key;
+                  final amt = entry.value;
+                  final ratio = monthExpTotal > 0 ? amt / monthExpTotal : 0.0;
+                  final pct = (ratio * 100).toStringAsFixed(0);
+                  final catColor = Color(cat.colorHex);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 9),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => c.openExpensesFiltered(category: cat),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(width: 7, height: 7, color: catColor),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  tr.t(cat.enLabel, cat.zhLabel, cat.zhLabel),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: pal.ink,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                '${Pay.money(amt)} · $pct%',
+                                style: EfMono.num(
+                                  11.5,
+                                  weight: FontWeight.w800,
+                                  color: pal.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: 4,
+                            color: pal.subPanel,
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: ratio.clamp(0.02, 1.0),
+                              child: Container(color: catColor),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              const SizedBox(height: 4),
+              Container(height: 1, color: pal.rule),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tr.t(
+                        '${c.accounts.length} accounts · Excludes internal transfers',
+                        '${c.accounts.length} 个账户 · 已排除余额宝/还款内部流转',
+                        '${c.accounts.length} 個帳戶 · 已排除內部流轉',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.5, color: pal.ink2),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  EfCornerAnchor(
+                    label: tr.t(
+                      'Ledger (${c.expenses.length})',
+                      '${c.expenses.length} 笔流水 / 导入',
+                      '${c.expenses.length} 筆流水 / 匯入',
+                    ),
+                    onTap: () => c.setFinanceModule(4),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+        );
   }
 
   Widget _triCol(EndShiftColors pal, String label, String val, Color accent) {
@@ -1279,5 +1394,95 @@ class FinanceHubPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _showEditInvestmentDialog(
+    BuildContext context,
+    EndShiftColors pal,
+    S tr,
+    AppController c,
+  ) async {
+    final current = c.manualInvestmentFor(c.state.month);
+    final ctrl = TextEditingController(
+      text: current != null ? current.toStringAsFixed(2) : '',
+    );
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: pal.panel,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+        title: Text(
+          tr.t(
+            'Monthly Investment (${c.state.month})',
+            '设置本月投资金额（${c.state.month}）',
+            '設定本月投資金額（${c.state.month}）',
+          ),
+          style: TextStyle(
+              fontSize: 15, fontWeight: FontWeight.w800, color: pal.ink),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr.t(
+                'Set your fund/stock/ETF investment separately from bank SMS.',
+                '投资金额无法通过动账短信完整识别，可在此单独输入本月定投/股票/基金投入总额（留空则按账单自动统计）。',
+                '投資金額無法透過動帳簡訊完整識別，可在此單獨輸入本月投入總額（留空則按帳單自動統計）。',
+              ),
+              style: TextStyle(fontSize: 12, color: pal.ink2, height: 1.45),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              autofocus: true,
+              style: EfMono.num(16, weight: FontWeight.w800, color: pal.ink),
+              decoration: InputDecoration(
+                prefixText: '¥ ',
+                hintText: '0.00',
+                filled: true,
+                fillColor: pal.subPanel,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.zero,
+                  borderSide: BorderSide(color: pal.rule),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          if (current != null)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, '__CLEAR__'),
+              child: Text(tr.t('Reset Auto', '恢复自动', '恢復自動'),
+                  style: TextStyle(color: pal.ink2)),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr.t('Cancel', '取消', '取消'), style: TextStyle(color: pal.ink2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: Text(
+              tr.t('Save', '保存', '儲存'),
+              style: TextStyle(
+                  color: pal.isDark ? pal.signal : pal.ink,
+                  fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    if (result == '__CLEAR__' || result.isEmpty) {
+      c.setMonthlyInvestment(c.state.month, null);
+    } else {
+      final v = double.tryParse(result.replaceAll(',', ''));
+      if (v != null && v >= 0) {
+        c.setMonthlyInvestment(c.state.month, v);
+      }
+    }
   }
 }

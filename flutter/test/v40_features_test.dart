@@ -112,7 +112,7 @@ void main() {
       await ctrl.init();
       ctrl.runSampleExpenseDedup();
 
-      // 1. WorkHubPage index
+      // 1. WorkHubPage center-outward main screen (Calendar visible directly, zero 2x2 boxes)
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('zh'),
@@ -127,12 +127,12 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('工时中枢'), findsOneWidget);
-      expect(find.text('No.01'), findsOneWidget);
-      expect(find.text('No.04'), findsOneWidget);
+      expect(find.text('工时'), findsOneWidget);
+      expect(find.text('五险一金拆解 ↗'), findsOneWidget);
+      expect(find.text('No.01'), findsNothing);
       expect(tester.takeException(), isNull);
 
-      // 2. FinanceHubPage index
+      // 2. FinanceHubPage center-outward main screen (3-side scale + editable Invest + breakdown, zero 2x2 boxes)
       await tester.pumpWidget(
         MaterialApp(
           locale: const Locale('zh'),
@@ -147,17 +147,16 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('财务中枢'), findsOneWidget);
-      expect(find.text('收支天平与限额'), findsOneWidget);
-      expect(find.text('资产负债表'), findsOneWidget);
-      expect(find.text('账单报表'), findsOneWidget);
-      expect(find.text('交易流水与导入'), findsOneWidget);
+      expect(find.text('财务'), findsOneWidget);
+      expect(find.text('投资 ✎'), findsOneWidget);
+      expect(find.text('周/月/年报表'), findsOneWidget);
+      expect(find.text('No.01'), findsNothing);
       expect(tester.takeException(), isNull);
 
       ctrl.dispose();
     });
 
-    testWidgets('FinanceHubPage supports interactive rightward swipe-to-return and sibling quick-switch', (tester) async {
+    testWidgets('FinanceHubPage supports smooth 2-layer parallax swipe-to-return and sibling quick-switch', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -185,22 +184,57 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('SWIPE'), findsOneWidget);
-      expect(find.text('资产'), findsOneWidget);
+      expect(find.text('02'), findsOneWidget);
 
       // Sibling quick-switch to [02] Assets
-      await tester.tap(find.text('资产'));
+      await tester.tap(find.text('02'));
       await tester.pumpAndSettle();
       expect(ctrl.financeModule, 2);
 
-      // Rightward swipe gesture returns to Finance Hub Index (0)
+      // Rightward swipe gesture smoothly slides detail layer out to Finance main view (0)
       await tester.fling(find.byType(FinanceHubPage), const Offset(220, 0), 900);
       await tester.pumpAndSettle();
       expect(ctrl.financeModule, 0);
-      expect(find.text('财务中枢'), findsOneWidget);
+      expect(find.text('财务'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      ctrl.dispose();
+    });
+
+    test('v4.2 checkAutoClockIn triggers at/after 07:50 on workday and skips before 07:50', () async {
+      SharedPreferences.setMockInitialValues({});
+      final ctrl = AppController();
+      await ctrl.init();
+
+      // 2026-12-17 is Thursday (workday)
+      final beforeShift = DateTime(2026, 12, 17, 7, 45);
+      expect(ctrl.checkAutoClockIn(beforeShift), isFalse);
+      expect(ctrl.recordForDate('2026-12-17'), isNull);
+
+      final atShift = DateTime(2026, 12, 17, 7, 50);
+      expect(ctrl.checkAutoClockIn(atShift), isTrue);
+      final rec = ctrl.recordForDate('2026-12-17');
+      expect(rec, isNotNull);
+      expect(rec!.inTime, '07:50');
+      expect(rec.auto, isTrue);
+
+      // Idempotent if called again later
+      expect(ctrl.checkAutoClockIn(DateTime(2026, 12, 17, 8, 5)), isFalse);
+      ctrl.dispose();
+    });
+
+    test('v4.2 manual monthly investment overrides scale and round-trips through backup JSON', () async {
+      SharedPreferences.setMockInitialValues({});
+      final ctrl = AppController();
+      await ctrl.init();
+      final m = ctrl.state.month;
+      ctrl.setMonthlyInvestment(m, 1500.0);
+      expect(ctrl.financeSummary.monthlyInvestment, 1500.0);
+
+      final jsonStr = Store.encodeBackupJson(ctrl.state);
+      final parsed = Store.parseBackupJson(jsonStr);
+      expect(parsed, isNotNull);
+      expect(parsed!.manualInvestments[m], 1500.0);
       ctrl.dispose();
     });
   });
 }
-
