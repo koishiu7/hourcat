@@ -7,6 +7,8 @@ import 'package:hourcat/logic/finance.dart';
 import 'package:hourcat/logic/store.dart';
 import 'package:hourcat/pages/finance_hub_page.dart';
 import 'package:hourcat/pages/work_hub_page.dart';
+import 'package:flutter/physics.dart';
+import 'package:hourcat/ef/niri_motion.dart';
 import 'package:hourcat/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -235,6 +237,70 @@ void main() {
       expect(parsed, isNotNull);
       expect(parsed!.manualInvestments[m], 1500.0);
       ctrl.dispose();
+    });
+
+    test('v4.3 NiriSpring is critically damped and settles without overshoot', () {
+      final sim = SpringSimulation(
+        NiriSpring.overlay,
+        0.0,
+        1.0,
+        0.0,
+        tolerance: NiriSpring.tolerance,
+      );
+      for (double sec = 0.0; sec <= 0.6; sec += 0.016) {
+        final x = sim.x(sec);
+        expect(x, greaterThanOrEqualTo(0.0));
+        expect(x, lessThanOrEqualTo(1.0005));
+      }
+      expect(sim.isDone(0.6), isTrue);
+      expect(sim.x(0.5), closeTo(1.0, 0.001));
+    });
+
+    testWidgets('v4.3 NiriViewportStrip swipes between tabs and respects swipeEnabled lock',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      int activeIdx = 0;
+      final pos = ValueNotifier<double>(0.0);
+      addTearDown(pos.dispose);
+
+      Widget buildStrip(bool swipeEnabled) => MaterialApp(
+            home: StatefulBuilder(
+              builder: (context, setState) => Scaffold(
+                body: NiriViewportStrip(
+                  index: activeIdx,
+                  swipeEnabled: swipeEnabled,
+                  positionNotifier: pos,
+                  onIndexChanged: (next) => setState(() => activeIdx = next),
+                  children: const [
+                    Center(child: Text('TAB_0')),
+                    Center(child: Text('TAB_1')),
+                    Center(child: Text('TAB_2')),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildStrip(true));
+      await tester.pumpAndSettle();
+      expect(activeIdx, 0);
+
+      // Leftward fling advances smoothly to TAB_1
+      await tester.fling(find.byType(NiriViewportStrip), const Offset(-200, 0), 800);
+      await tester.pumpAndSettle();
+      expect(activeIdx, 1);
+      expect(pos.value, closeTo(1.0, 0.01));
+
+      // When swipeEnabled is false (inside sub-module), horizontal fling does not switch tab
+      await tester.pumpWidget(buildStrip(false));
+      await tester.pumpAndSettle();
+      await tester.fling(find.byType(NiriViewportStrip), const Offset(-200, 0), 800);
+      await tester.pumpAndSettle();
+      expect(activeIdx, 1);
     });
   });
 }

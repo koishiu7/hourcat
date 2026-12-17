@@ -5,6 +5,7 @@ import 'theme.dart';
 import 'app_controller.dart';
 import 'ef/marks.dart';
 import 'ef/tokens.dart';
+import 'ef/niri_motion.dart';
 import 'logic/i18n.dart';
 import 'pages/home_page.dart';
 import 'pages/work_hub_page.dart';
@@ -58,6 +59,7 @@ class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
         return MaterialApp(
           title: S.appName,
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const NiriScrollBehavior(),
           theme: activeTheme,
           darkTheme: activeTheme,
           themeMode: ThemeMode.light,
@@ -84,12 +86,32 @@ class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
   }
 }
 
-class RootPage extends StatelessWidget {
+class RootPage extends StatefulWidget {
   final AppController controller;
   const RootPage({super.key, required this.controller});
 
   @override
+  State<RootPage> createState() => _RootPageState();
+}
+
+class _RootPageState extends State<RootPage> {
+  late final ValueNotifier<double> _cameraPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraPos = ValueNotifier<double>(widget.controller.tabIndex.toDouble());
+  }
+
+  @override
+  void dispose() {
+    _cameraPos.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final c = EndShiftColors.of(context);
     final overlay = SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -99,6 +121,9 @@ class RootPage extends StatelessWidget {
       systemNavigationBarIconBrightness:
           c.isDark ? Brightness.light : Brightness.dark,
     );
+
+    final inSubModule = (controller.tabIndex == 1 && controller.workModule != 0) ||
+        (controller.tabIndex == 2 && controller.financeModule != 0);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlay,
@@ -115,8 +140,12 @@ class RootPage extends StatelessWidget {
           : Scaffold(
               extendBody: false,
               backgroundColor: c.paper,
-              body: IndexedStack(
+              body: NiriViewportStrip(
                 index: controller.tabIndex,
+                swipeEnabled: !inSubModule,
+                positionNotifier: _cameraPos,
+                dividerColor: c.rule,
+                onIndexChanged: controller.setTab,
                 children: [
                   HomePage(controller: controller),
                   WorkHubPage(controller: controller),
@@ -129,8 +158,9 @@ class RootPage extends StatelessWidget {
     );
   }
 
-  /// 固定式终末地工业底栏（含底部 SafeArea + 1px 顶线 + 选中项单亮色切角）
+  /// 终末地工业底栏 + 类 niri 连续跟随切角指示滑块（与横向视口弹簧 1:1 实时同步）
   Widget _buildIndustrialBottomBar(BuildContext context, EndShiftColors c) {
+    final controller = widget.controller;
     final tr = S.of(context);
     final items = [
       (Icons.schedule_sharp, tr.navClock),
@@ -148,51 +178,83 @@ class RootPage extends StatelessWidget {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: Row(
-            children: List.generate(items.length, (i) {
-              final selected = controller.tabIndex == i;
-              final (icon, label) = items[i];
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => controller.setTab(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
-                    curve: Ef.mech,
-                    height: 48,
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: selected
-                        ? ShapeDecoration(
-                            color: c.signal,
-                            shape: efCut(br: Ef.cutSmall),
-                          )
-                        : const BoxDecoration(color: Colors.transparent),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+          child: SizedBox(
+            height: 48,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = constraints.maxWidth / items.length;
+                return ValueListenableBuilder<double>(
+                  valueListenable: _cameraPos,
+                  builder: (context, pos, _) {
+                    final pillLeft = (pos * itemWidth) + 3.0;
+                    final pillWidth = (itemWidth - 6.0).clamp(0.0, itemWidth);
+                    return Stack(
                       children: [
-                        Icon(
-                          icon,
-                          size: 18,
-                          color: selected ? c.onSignal : c.ink2,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: EfType.ui(
-                            11.5,
-                            weight: selected ? 800 : 600,
-                            color: selected ? c.onSignal : c.ink,
-                            height: 1.1,
+                        // 连续滑动的切角高亮指示块
+                        Positioned(
+                          left: pillLeft,
+                          top: 0,
+                          bottom: 0,
+                          width: pillWidth,
+                          child: DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: c.signal,
+                              shape: efCut(br: Ef.cutSmall),
+                            ),
                           ),
                         ),
+                        // 四个底栏交互热区（图标与文字随视口距离平滑插值色彩）
+                        Row(
+                          children: List.generate(items.length, (i) {
+                            final (icon, label) = items[i];
+                            final proximity =
+                                (1.0 - (pos - i).abs()).clamp(0.0, 1.0);
+                            final iconColor =
+                                Color.lerp(c.ink2, c.onSignal, proximity)!;
+                            final labelColor =
+                                Color.lerp(c.ink, c.onSignal, proximity)!;
+                            final selected = proximity > 0.5;
+                            return Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () {
+                                  if (controller.tabIndex != i) {
+                                    HapticFeedback.selectionClick();
+                                    controller.setTab(i);
+                                  }
+                                },
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      icon,
+                                      size: 18,
+                                      color: iconColor,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: EfType.ui(
+                                        11.5,
+                                        weight: selected ? 800 : 600,
+                                        color: labelColor,
+                                        height: 1.1,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
                       ],
-                    ),
-                  ),
-                ),
-              );
-            }),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
