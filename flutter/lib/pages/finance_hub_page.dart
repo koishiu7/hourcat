@@ -988,6 +988,7 @@ class FinanceHubPage extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       sheetAnimationStyle: NiriTransitions.sheet,
       backgroundColor: pal.panel,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),

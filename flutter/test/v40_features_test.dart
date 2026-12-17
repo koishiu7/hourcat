@@ -414,6 +414,52 @@ void main() {
       expect(activeMod, 1);
       expect(moduleMounts, 1);
     });
+
+    testWidgets('v4.5 EfHubShell respects top status bar SafeArea on both hub and overlay',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.standard,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              padding: EdgeInsets.only(top: 44),
+            ),
+            child: Scaffold(
+              body: EfHubShell(
+                activeModule: 1,
+                isActive: true,
+                hubTitle: 'Work',
+                backLabel: 'BACK',
+                modules: const [
+                  EfHubModuleSpec(id: 1, code: '01', shortLabel: 'Payroll', fullTitle: 'Payroll'),
+                ],
+                onSelectModule: (_) {},
+                hubBody: const Align(
+                  alignment: Alignment.topLeft,
+                  child: Text('HUB_TOP'),
+                ),
+                moduleBuilder: (_) => const Align(
+                  alignment: Alignment.topLeft,
+                  child: Text('MOD_TOP'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Both the hub header and overlay command bar + module content must sit below the 44px status bar
+      expect(tester.getTopLeft(find.text('HUB_TOP')).dy, greaterThanOrEqualTo(44.0));
+      expect(tester.getTopLeft(find.text('BACK')).dy, greaterThanOrEqualTo(44.0));
+      expect(tester.getTopLeft(find.text('MOD_TOP')).dy, greaterThanOrEqualTo(88.0));
+    });
   });
 }
 

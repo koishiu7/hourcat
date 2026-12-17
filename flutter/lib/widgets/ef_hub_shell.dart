@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import '../theme.dart';
+import '../ef/marks.dart';
 import '../ef/tokens.dart';
 import '../ef/niri_motion.dart';
 
@@ -260,51 +261,69 @@ class _EfHubShellState extends State<EfHubShell>
     final pal = EndShiftColors.of(context);
 
     // 关键 120Hz 优化：在 AnimatedBuilder 外部构建静态子树，动画帧只更新 Transform/Clip，零重建！
-    final staticHubLayer = RepaintBoundary(child: widget.hubBody);
+    // 同时在主屏层与详情浮层顶部统一应用 SafeArea(bottom: false)，避免 edgeToEdge 下与系统状态栏/移动图标/挖孔重叠。
+    final staticHubLayer = RepaintBoundary(
+      child: ColoredBox(
+        color: pal.paper,
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const EfTriStrip(height: 3),
+              Expanded(child: widget.hubBody),
+            ],
+          ),
+        ),
+      ),
+    );
     final staticOverlayContent = _renderedModule == 0
         ? null
         : RepaintBoundary(
             child: DecoratedBox(
               decoration: BoxDecoration(color: pal.paper),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildDetailCommandBar(pal),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: Ef.d(
-                        context,
-                        const Duration(milliseconds: 240),
-                      ),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeOutQuad,
-                      transitionBuilder: (child, anim) {
-                        final isIncoming =
-                            child.key == ValueKey<int>(_renderedModule);
-                        final offsetTween = Tween<Offset>(
-                          begin: Offset(
-                            isIncoming
-                                ? 0.07 * _siblingDir
-                                : -0.05 * _siblingDir,
-                            0,
-                          ),
-                          end: Offset.zero,
-                        );
-                        return FadeTransition(
-                          opacity: anim,
-                          child: SlideTransition(
-                            position: offsetTween.animate(anim),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: KeyedSubtree(
-                        key: ValueKey<int>(_renderedModule),
-                        child: widget.moduleBuilder(_renderedModule),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildDetailCommandBar(pal),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration: Ef.d(
+                          context,
+                          const Duration(milliseconds: 240),
+                        ),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeOutQuad,
+                        transitionBuilder: (child, anim) {
+                          final isIncoming =
+                              child.key == ValueKey<int>(_renderedModule);
+                          final offsetTween = Tween<Offset>(
+                            begin: Offset(
+                              isIncoming
+                                  ? 0.07 * _siblingDir
+                                  : -0.05 * _siblingDir,
+                              0,
+                            ),
+                            end: Offset.zero,
+                          );
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: offsetTween.animate(anim),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: KeyedSubtree(
+                          key: ValueKey<int>(_renderedModule),
+                          child: widget.moduleBuilder(_renderedModule),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           );

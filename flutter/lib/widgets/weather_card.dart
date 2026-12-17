@@ -69,6 +69,7 @@ Future<void> showWeatherForecastSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: c.paper,
     shape: RoundedRectangleBorder(
@@ -1768,6 +1769,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.panel,
     shape: RoundedRectangleBorder(

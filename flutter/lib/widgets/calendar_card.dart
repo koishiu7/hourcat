@@ -92,6 +92,7 @@ Future<void> showExpandedCalendarSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.paper,
     shape: RoundedRectangleBorder(
@@ -503,6 +504,7 @@ void _showDayDetailSheet(
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.panel,
     shape: RoundedRectangleBorder(

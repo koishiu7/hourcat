@@ -718,6 +718,7 @@ Future<void> showRecordEditorSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: c.panel,
     shape: RoundedRectangleBorder(
