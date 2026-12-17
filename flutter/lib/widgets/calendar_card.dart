@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
 import '../logic/lunar.dart';
@@ -91,6 +92,7 @@ Future<void> showExpandedCalendarSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.paper,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.zero,
@@ -501,6 +503,7 @@ void _showDayDetailSheet(
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.panel,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.zero,
@@ -765,7 +768,7 @@ void _showAddDayTaskDialog(
 ) {
   final titleCtrl = TextEditingController();
   final timeCtrl = TextEditingController();
-  showDialog(
+  showNiriDialog(
     context: context,
     builder: (ctx) => Dialog(
       backgroundColor: pal.panel,

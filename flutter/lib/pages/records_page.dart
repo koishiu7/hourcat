@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../ef/widgets.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
@@ -738,6 +739,7 @@ class _RecordsPageState extends State<RecordsPage> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      sheetAnimationStyle: NiriTransitions.sheet,
       backgroundColor: pal.panel,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       builder: (ctx) => StatefulBuilder(
@@ -1477,7 +1479,7 @@ class _RecordsPageState extends State<RecordsPage> {
     String dateStr = Pay.dateKey(DateTime.now());
     TaskCategory category = TaskCategory.general;
 
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => Dialog(
@@ -1608,7 +1610,7 @@ class _RecordsPageState extends State<RecordsPage> {
     AppController c,
   ) {
     final smsCtrl = TextEditingController();
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: pal.panel,
@@ -1866,6 +1868,7 @@ class _RecordsPageState extends State<RecordsPage> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      sheetAnimationStyle: NiriTransitions.sheet,
       backgroundColor: pal.panel,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       builder: (ctx) => StatefulBuilder(
@@ -2267,7 +2270,7 @@ class _RecordsPageState extends State<RecordsPage> {
   ) {
     final csvCtrl = TextEditingController();
     String? pickedName;
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => Dialog(
@@ -2424,7 +2427,7 @@ class _RecordsPageState extends State<RecordsPage> {
     String source = 'WeChat Pay';
     const sources = ['WeChat Pay', 'Alipay', 'UnionPay', 'Douyin', 'Taobao', 'Manual'];
 
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => Dialog(

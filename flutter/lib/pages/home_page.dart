@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../ef/tokens.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
@@ -26,11 +27,13 @@ class _HomePageState extends State<HomePage> {
   Timer? _timer;
   final Set<String> _completingTaskIds = {};
   DateTime _now = DateTime.now();
+  late final ValueNotifier<DateTime> _clockNotifier = ValueNotifier<DateTime>(_now);
   int _lastCheckedMinute = -1;
 
   @override
   void initState() {
     super.initState();
+    _lastCheckedMinute = _now.minute;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.controller.loaded) {
         widget.controller.checkAutoClockIn();
@@ -39,9 +42,12 @@ class _HomePageState extends State<HomePage> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       final now = DateTime.now();
-      setState(() => _now = now);
+      // Per-second updates only repaint the HH:mm:ss readout via _clockNotifier,
+      // avoiding full-page rebuilds and Pay.summarize() every second during swipes.
+      _clockNotifier.value = now;
       if (now.minute != _lastCheckedMinute) {
         _lastCheckedMinute = now.minute;
+        setState(() => _now = now);
         if (widget.controller.loaded) {
           widget.controller.checkAutoClockIn(now);
         }
@@ -52,6 +58,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _clockNotifier.dispose();
     super.dispose();
   }
 
@@ -137,7 +144,8 @@ class _HomePageState extends State<HomePage> {
     if (rec.outTime != null) {
       return Pay.calcRecord(rec, s, dayTypeResolver: CalendarData.typeOf);
     }
-    final hm = '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}';
+    final now = _clockNotifier.value;
+    final hm = '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}';
     return Pay.calcRecord(
       WorkRecord(
         id: rec.id,
@@ -298,39 +306,40 @@ class _HomePageState extends State<HomePage> {
         final hudWidth = (w * 0.44).clamp(132.0, 172.0);
         final artWidth = (w * 0.68).clamp(210.0, 290.0);
 
-        return SizedBox(
-          height: 152,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _RiftBackdropPainter(
-                      signal: isRest ? pal.restAccent : pal.signal,
-                      rule: pal.rule,
-                      ink2: pal.ink2,
-                      isDark: pal.isDark,
+        return RepaintBoundary(
+          child: SizedBox(
+            height: 152,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _RiftBackdropPainter(
+                        signal: isRest ? pal.restAccent : pal.signal,
+                        rule: pal.rule,
+                        ink2: pal.ink2,
+                        isDark: pal.isDark,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                right: -14,
-                top: -4,
-                bottom: -6,
-                width: artWidth,
-                child: IgnorePointer(
-                  child: Image.asset(
-                    'assets/images/endfield-mascot.png',
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerRight,
-                    filterQuality: FilterQuality.high,
-                    isAntiAlias: true,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                Positioned(
+                  right: -14,
+                  top: -4,
+                  bottom: -6,
+                  width: artWidth,
+                  child: IgnorePointer(
+                    child: Image.asset(
+                      'assets/images/endfield-mascot.png',
+                      fit: BoxFit.contain,
+                      alignment: Alignment.centerRight,
+                      filterQuality: FilterQuality.high,
+                      isAntiAlias: true,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
                   ),
                 ),
-              ),
               Positioned(
                 left: 0,
                 top: 6,
@@ -419,6 +428,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
+        ),
         );
       },
     );
@@ -526,8 +536,6 @@ class _HomePageState extends State<HomePage> {
     final otMin = calc?.otMinutes ?? 0;
     final normalMin = (workedMin - otMin) > 0 ? (workedMin - otMin) : 0;
 
-    final clockStr =
-        '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}:${Pay.pad2(_now.second)}';
     final workedHHMM =
         '${Pay.pad2(workedMin ~/ 60)}:${Pay.pad2(workedMin % 60)}';
     final otPayStr = Pay.money(calc?.pay ?? 0);
@@ -576,13 +584,16 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   Icon(Icons.schedule_sharp, size: 14, color: pal.ink2),
                   const SizedBox(width: 6),
-                  Text(
-                    clockStr,
-                    style: EfMono.num(
-                      14,
-                      weight: FontWeight.w800,
-                      color: pal.ink,
-                      letterSpacing: 0.4,
+                  ValueListenableBuilder<DateTime>(
+                    valueListenable: _clockNotifier,
+                    builder: (_, t, _) => Text(
+                      '${Pay.pad2(t.hour)}:${Pay.pad2(t.minute)}:${Pay.pad2(t.second)}',
+                      style: EfMono.num(
+                        14,
+                        weight: FontWeight.w800,
+                        color: pal.ink,
+                        letterSpacing: 0.4,
+                      ),
                     ),
                   ),
                 ],
@@ -1198,7 +1209,7 @@ class _HomePageState extends State<HomePage> {
   ) {
     final titleCtrl = TextEditingController();
     final timeCtrl = TextEditingController();
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: pal.panel,
@@ -1335,7 +1346,8 @@ class _HomePageState extends State<HomePage> {
   ) {
     final rec = c.todayRecord();
     if (rec == null) return;
-    final hm = '${Pay.pad2(_now.hour)}:${Pay.pad2(_now.minute)}';
+    final now = _clockNotifier.value;
+    final hm = '${Pay.pad2(now.hour)}:${Pay.pad2(now.minute)}';
     final calc = Pay.calcRecord(
       WorkRecord(
         id: rec.id,
@@ -1351,7 +1363,7 @@ class _HomePageState extends State<HomePage> {
       dayTypeResolver: CalendarData.typeOf,
     );
 
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: pal.panel,

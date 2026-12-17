@@ -191,20 +191,20 @@ abstract final class EfMono {
 }
 
 class AppTheme {
-  static ThemeData get standard => _build(EndShiftColors.standard);
+  static final ThemeData standard = _build(EndShiftColors.standard);
   static ThemeData get light => standard;
-  static ThemeData get dark => nightshift();
-  static ThemeData get redline => _build(EndShiftColors.redline);
+  static final ThemeData _nightshift = _build(EndShiftColors.nightshift);
+  static ThemeData get dark => _nightshift;
+  static final ThemeData redline = _build(EndShiftColors.redline);
 
-  static ThemeData nightshift({bool overload = false}) => _build(
-        overload ? EndShiftColors.redline : EndShiftColors.nightshift,
-      );
+  static ThemeData nightshift({bool overload = false}) =>
+      overload ? redline : _nightshift;
 
   static ThemeData forVariant(String variant) {
     switch (variant) {
       case 'nightshift':
       case 'dark':
-        return nightshift();
+        return _nightshift;
       case 'redline':
         return redline;
       default:

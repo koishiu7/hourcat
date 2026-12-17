@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'marks.dart';
+import 'niri_motion.dart';
 import 'tokens.dart';
 
 /// Wide upper-case label. `slash: true` adds the "//" section prefix.
@@ -719,9 +720,8 @@ class EfBarTitle extends StatelessWidget {
   }
 }
 
-/// Opens [EfSheet] content as a real modal bottom sheet: pushed up in 360ms
-/// with the mech curve, closed in 240ms, scrim fades in 200ms, no bounce.
-/// Reduced motion: it simply appears and goes.
+/// Opens [EfSheet] content as a real modal bottom sheet with critically damped
+/// mobile spring physics (`NiriTransitions.sheet`), fast exit, no bounce.
 Future<T?> showEfSheet<T>(BuildContext context, WidgetBuilder builder) {
   final c = EfColors.of(context);
   final still = MediaQuery.of(context).disableAnimations;
@@ -730,19 +730,28 @@ Future<T?> showEfSheet<T>(BuildContext context, WidgetBuilder builder) {
     barrierDismissible: true,
     barrierLabel: '关闭',
     barrierColor: c.scrim,
-    transitionDuration: still ? Duration.zero : Ef.sheetIn,
-    reverseTransitionDuration: still ? Duration.zero : Ef.sheetOut,
-    pageBuilder: (context, _, __) => Align(alignment: Alignment.bottomCenter, child: builder(context)),
+    transitionDuration:
+        still ? Duration.zero : (NiriTransitions.sheet.duration ?? Ef.sheetIn),
+    reverseTransitionDuration: still
+        ? Duration.zero
+        : (NiriTransitions.sheet.reverseDuration ?? Ef.sheetOut),
+    pageBuilder: (context, _, _) =>
+        Align(alignment: Alignment.bottomCenter, child: builder(context)),
     transitionsBuilder: (context, animation, _, child) => SlideTransition(
-      position: Tween(begin: const Offset(0, 1), end: Offset.zero)
-          .animate(CurvedAnimation(parent: animation, curve: Ef.mech, reverseCurve: Ef.mech.flipped)),
+      position: Tween(begin: const Offset(0, 1), end: Offset.zero).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: NiriTransitions.sheet.curve ?? Ef.mech,
+          reverseCurve: NiriTransitions.sheet.reverseCurve ?? Curves.easeOutCubic,
+        ),
+      ),
       child: child,
     ),
   ));
 }
 
-/// Opens a dialog (put an [EfPanel] in it): it switches on from the top down
-/// in 280ms and shuts from the bottom up in 180ms, mech both ways.
+/// Opens a dialog (put an [EfPanel] in it) with a crisp fade + subtle `0.94 → 1.0`
+/// spatial spring settle.
 Future<T?> showEfDialog<T>(BuildContext context, WidgetBuilder builder) {
   final c = EfColors.of(context);
   final still = MediaQuery.of(context).disableAnimations;
@@ -751,18 +760,35 @@ Future<T?> showEfDialog<T>(BuildContext context, WidgetBuilder builder) {
     barrierDismissible: true,
     barrierLabel: '关闭',
     barrierColor: c.scrim,
-    transitionDuration: still ? Duration.zero : Ef.dialogIn,
-    reverseTransitionDuration: still ? Duration.zero : Ef.dialogOut,
-    pageBuilder: (context, _, __) => Center(
-      child: Padding(padding: const EdgeInsets.all(Ef.pad), child: Material(type: MaterialType.transparency, child: builder(context))),
+    transitionDuration: still ? Duration.zero : const Duration(milliseconds: 340),
+    reverseTransitionDuration:
+        still ? Duration.zero : const Duration(milliseconds: 160),
+    pageBuilder: (context, _, _) => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Ef.pad),
+        child: Material(type: MaterialType.transparency, child: builder(context)),
+      ),
     ),
-    transitionsBuilder: (context, animation, _, child) => AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        final t = Ef.mech.transform(animation.value);
-        return ClipRect(child: Align(alignment: Alignment.topCenter, heightFactor: t, child: child));
-      },
-    ),
+    transitionsBuilder: (context, animation, _, child) {
+      if (still) return child;
+      final isForward = animation.status != AnimationStatus.reverse;
+      final scaleAnim = Tween<double>(begin: 0.94, end: 1.0).animate(
+        CurvedAnimation(
+          parent: animation,
+          curve: NiriTransitions.dialogCurve,
+          reverseCurve: Curves.easeOutCubic,
+        ),
+      );
+      final opacityAnim = CurvedAnimation(
+        parent: animation,
+        curve: isForward
+            ? const Interval(0.0, 0.55, curve: Curves.easeOut)
+            : Curves.easeOutCubic,
+      );
+      return FadeTransition(
+        opacity: opacityAnim,
+        child: ScaleTransition(scale: scaleAnim, child: child),
+      );
+    },
   ));
 }

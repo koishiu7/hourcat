@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../ef/tokens.dart';
 import '../logic/pay.dart';
 import '../logic/expense.dart';
@@ -53,6 +54,7 @@ class FinanceHubPage extends StatelessWidget {
 
     return EfHubShell(
       activeModule: c.financeModule,
+      isActive: c.tabIndex == 2,
       hubTitle: tr.t('Finance Ledger', '财务中枢', '財務中樞'),
       backLabel: tr.t('FINANCE HUB', '财务总览', '財務總覽'),
       modules: modules,
@@ -986,6 +988,7 @@ class FinanceHubPage extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      sheetAnimationStyle: NiriTransitions.sheet,
       backgroundColor: pal.panel,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       builder: (ctx) => SafeArea(
@@ -1093,7 +1096,7 @@ class FinanceHubPage extends StatelessWidget {
     final ctrl = TextEditingController(
       text: c.monthlyBudget.toStringAsFixed(0),
     );
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: pal.panel,
@@ -1149,7 +1152,7 @@ class FinanceHubPage extends StatelessWidget {
     );
     var selectedType = existing?.type ?? AccountType.debitCard;
 
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
@@ -1281,7 +1284,7 @@ class FinanceHubPage extends StatelessWidget {
     final smsCtrl = TextEditingController();
     var alsoLogExpense = true;
 
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
@@ -1406,7 +1409,7 @@ class FinanceHubPage extends StatelessWidget {
     final ctrl = TextEditingController(
       text: current != null ? current.toStringAsFixed(2) : '',
     );
-    final result = await showDialog<String>(
+    final result = await showNiriDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: pal.panel,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../ef/tokens.dart';
 import '../logic/pay.dart';
 import '../logic/calendar.dart';
@@ -24,14 +25,17 @@ class EfStageBackground extends StatelessWidget {
         children: [
           Positioned.fill(
             child: IgnorePointer(
-              child: CustomPaint(
-                painter: _IndustrialGridPainter(gridColor: c.gridLine),
+              child: RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CustomPaint(
+                      painter: _IndustrialGridPainter(gridColor: c.gridLine),
+                    ),
+                    EfContours(child: const SizedBox.expand()),
+                  ],
+                ),
               ),
-            ),
-          ),
-          Positioned.fill(
-            child: IgnorePointer(
-              child: EfContours(child: const SizedBox.expand()),
             ),
           ),
           child,
@@ -714,6 +718,7 @@ Future<void> showRecordEditorSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: c.panel,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.zero,

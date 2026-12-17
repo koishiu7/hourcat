@@ -10,6 +10,7 @@ import 'package:hourcat/pages/work_hub_page.dart';
 import 'package:flutter/physics.dart';
 import 'package:hourcat/ef/niri_motion.dart';
 import 'package:hourcat/theme.dart';
+import 'package:hourcat/widgets/ef_hub_shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -207,20 +208,20 @@ void main() {
       final ctrl = AppController();
       await ctrl.init();
 
-      // 2026-12-17 is Thursday (workday)
-      final beforeShift = DateTime(2026, 12, 17, 7, 45);
+      // Use a future Thursday workday so ctrl.init()'s own today check doesn't collide
+      final beforeShift = DateTime(2026, 12, 24, 7, 45);
       expect(ctrl.checkAutoClockIn(beforeShift), isFalse);
-      expect(ctrl.recordForDate('2026-12-17'), isNull);
+      expect(ctrl.recordForDate('2026-12-24'), isNull);
 
-      final atShift = DateTime(2026, 12, 17, 7, 50);
+      final atShift = DateTime(2026, 12, 24, 7, 50);
       expect(ctrl.checkAutoClockIn(atShift), isTrue);
-      final rec = ctrl.recordForDate('2026-12-17');
+      final rec = ctrl.recordForDate('2026-12-24');
       expect(rec, isNotNull);
       expect(rec!.inTime, '07:50');
       expect(rec.auto, isTrue);
 
       // Idempotent if called again later
-      expect(ctrl.checkAutoClockIn(DateTime(2026, 12, 17, 8, 5)), isFalse);
+      expect(ctrl.checkAutoClockIn(DateTime(2026, 12, 24, 8, 5)), isFalse);
       ctrl.dispose();
     });
 
@@ -305,5 +306,133 @@ void main() {
       await tester.pumpAndSettle();
       expect(activeIdx, 1);
     });
+
+    test('v4.5 UIScrollView rubberBand round-trips via inverseRubberBand and glide is smooth', () {
+      for (final raw in [-0.4, -0.1, 0.05, 0.25, 0.6]) {
+        final shown = NiriSpring.rubberBand(raw);
+        expect(shown.abs(), lessThanOrEqualTo(raw.abs() * NiriSpring.rubberBandCoefficient + 1e-9));
+        expect(NiriSpring.inverseRubberBand(shown), closeTo(raw, 1e-6));
+      }
+      expect(NiriSpring.glide(0.0), closeTo(0.0, 1e-9));
+      expect(NiriSpring.glide(0.5), closeTo(1.0, 1e-9));
+      expect(NiriSpring.glide(1.0), closeTo(0.0, 1e-9));
+    });
+
+    test('v4.5 AppController.dataRevision stays unchanged on pure tab/module navigation', () async {
+      SharedPreferences.setMockInitialValues({});
+      final ctrl = AppController();
+      await ctrl.init();
+
+      final baseRev = ctrl.dataRevision;
+      ctrl.setTab(1);
+      ctrl.setWorkModule(3);
+      ctrl.setTab(2);
+      ctrl.setFinanceModule(2);
+      expect(ctrl.dataRevision, baseRev);
+
+      ctrl.setMonthlyInvestment(ctrl.state.month, 888.0);
+      expect(ctrl.dataRevision, greaterThan(baseRev));
+      ctrl.dispose();
+    });
+
+    testWidgets('v4.5 NiriViewportStrip keeps child State mounted across full swipe (zero remount)',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      int mounts0 = 0;
+      int mounts1 = 0;
+      int activeIdx = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: NiriViewportStrip(
+                index: activeIdx,
+                onIndexChanged: (next) => setState(() => activeIdx = next),
+                children: [
+                  _MountCounter(onMount: () => mounts0++, label: 'P0'),
+                  _MountCounter(onMount: () => mounts1++, label: 'P1'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(mounts0, 1);
+      expect(mounts1, 1);
+
+      await tester.fling(find.byType(NiriViewportStrip), const Offset(-200, 0), 800);
+      await tester.pumpAndSettle();
+      expect(activeIdx, 1);
+      // ClipRRect never toggled widget types, so neither page was ever remounted
+      expect(mounts0, 1);
+      expect(mounts1, 1);
+    });
+
+    testWidgets('v4.5 EfHubShell preserves module State across drag-cancel & respects isActive',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      int activeMod = 1;
+      int moduleMounts = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.standard,
+          home: StatefulBuilder(
+            builder: (context, setState) => Scaffold(
+              body: EfHubShell(
+                activeModule: activeMod,
+                isActive: true,
+                hubTitle: 'Hub',
+                backLabel: 'BACK',
+                modules: const [
+                  EfHubModuleSpec(id: 1, code: '01', shortLabel: 'M1', fullTitle: 'Module 1'),
+                ],
+                onSelectModule: (m) => setState(() => activeMod = m),
+                hubBody: const Center(child: Text('HUB_BODY')),
+                moduleBuilder: (_) => _MountCounter(onMount: () => moduleMounts++, label: 'MOD_1'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(moduleMounts, 1);
+
+      // Small rightward drag (< 35%) springs back without remounting the overlay child
+      await tester.drag(find.text('MOD_1'), const Offset(60, 0));
+      await tester.pumpAndSettle();
+      expect(activeMod, 1);
+      expect(moduleMounts, 1);
+    });
   });
+}
+
+class _MountCounter extends StatefulWidget {
+  final VoidCallback onMount;
+  final String label;
+  const _MountCounter({required this.onMount, required this.label});
+
+  @override
+  State<_MountCounter> createState() => _MountCounterState();
+}
+
+class _MountCounterState extends State<_MountCounter> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMount();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(child: Text(widget.label));
 }

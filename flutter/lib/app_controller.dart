@@ -55,6 +55,12 @@ class AppController extends ChangeNotifier {
   int financeModule = 0; // 0 = Index, 1 = Budget & Balance, 2 = Balance Sheet, 3 = Insights, 4 = Ledger
   int recordsSubTab = 0; // legacy alias
   int statsSubTab = 0; // legacy alias
+  int _dataRevision = 0;
+
+  /// Increments on every data/settings change, but NOT on pure tab/module
+  /// navigation, so `RootPage` can skip rebuilding untouched tab pages during
+  /// 120Hz swipe transitions.
+  int get dataRevision => _dataRevision;
   ExpenseCategory? pendingExpenseCategory;
   String? pendingExpenseJql;
   String themeVariant = 'standard'; // standard / nightshift / redline
@@ -214,30 +220,39 @@ class AppController extends ChangeNotifier {
   }
 
   void setTab(int i) {
+    if (tabIndex == i) return;
     tabIndex = i;
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   void setWorkModule(int module) {
-    workModule = module.clamp(0, 4);
-    notifyListeners();
+    final next = module.clamp(0, 4);
+    if (workModule == next) return;
+    workModule = next;
+    _notifyNavOnly();
   }
 
   void openWorkModule(int module) {
-    workModule = module.clamp(0, 4);
+    final next = module.clamp(0, 4);
+    if (workModule == next && tabIndex == 1) return;
+    workModule = next;
     tabIndex = 1;
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   void setFinanceModule(int module) {
-    financeModule = module.clamp(0, 4);
-    notifyListeners();
+    final next = module.clamp(0, 4);
+    if (financeModule == next) return;
+    financeModule = next;
+    _notifyNavOnly();
   }
 
   void openFinanceModule(int module) {
-    financeModule = module.clamp(0, 4);
+    final next = module.clamp(0, 4);
+    if (financeModule == next && tabIndex == 2) return;
+    financeModule = next;
     tabIndex = 2;
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   void setRecordsSubTab(int subTab) {
@@ -245,7 +260,7 @@ class AppController extends ChangeNotifier {
     if (subTab == 0) workModule = 1;
     if (subTab == 1) workModule = 3;
     if (subTab == 2) financeModule = 4;
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   void setStatsSubTab(int index) {
@@ -257,7 +272,7 @@ class AppController extends ChangeNotifier {
       financeModule = 3;
       tabIndex = 2;
     }
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   /// 直接切入「财务 → 账单报表」模块
@@ -265,7 +280,7 @@ class AppController extends ChangeNotifier {
     statsSubTab = 1;
     financeModule = 3;
     tabIndex = 2;
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   /// 在「财务」大屏内部切到流水明细并应用筛选（不跨底栏跳转）
@@ -292,7 +307,7 @@ class AppController extends ChangeNotifier {
       workModule = subTab == 1 ? 3 : 1;
       tabIndex = 1;
     }
-    notifyListeners();
+    _notifyNavOnly();
   }
 
   void setMonthlyBudget(double budget) {
@@ -1011,8 +1026,13 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  void _notifyNavOnly() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   @override
   void notifyListeners() {
+    _dataRevision++;
     if (!_disposed) super.notifyListeners();
   }
 

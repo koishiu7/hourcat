@@ -27,12 +27,29 @@ class HourCatApp extends StatefulWidget {
 
 class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
   final AppController _controller = AppController();
+  String _themeVariant = '';
+  Locale? _appLocale;
+  late final Widget _rootPage = RootPage(controller: _controller);
 
   @override
   void initState() {
     super.initState();
+    _themeVariant = _controller.themeVariant;
+    _appLocale = _controller.appLocale;
+    _controller.addListener(_onAppConfigChanged);
     WidgetsBinding.instance.addObserver(this);
     _controller.init();
+  }
+
+  void _onAppConfigChanged() {
+    if (!mounted) return;
+    if (_controller.themeVariant != _themeVariant ||
+        _controller.appLocale != _appLocale) {
+      setState(() {
+        _themeVariant = _controller.themeVariant;
+        _appLocale = _controller.appLocale;
+      });
+    }
   }
 
   @override
@@ -44,6 +61,7 @@ class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _controller.removeListener(_onAppConfigChanged);
     WidgetsBinding.instance.removeObserver(this);
     _controller.dispose();
     super.dispose();
@@ -51,37 +69,32 @@ class _HourCatAppState extends State<HourCatApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final activeTheme = AppTheme.forVariant(_controller.themeVariant);
+    final activeTheme = AppTheme.forVariant(_themeVariant);
 
-        return MaterialApp(
-          title: S.appName,
-          debugShowCheckedModeBanner: false,
-          scrollBehavior: const NiriScrollBehavior(),
-          theme: activeTheme,
-          darkTheme: activeTheme,
-          themeMode: ThemeMode.light,
-          locale: _controller.appLocale,
-          supportedLocales: const [
-            Locale('en', 'US'),
-            Locale('zh', 'CN'),
-            Locale('zh', 'TW'),
-          ],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          // 全局强制 24 小时制
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-            child: child ?? const SizedBox.shrink(),
-          ),
-          home: RootPage(controller: _controller),
-        );
-      },
+    return MaterialApp(
+      title: S.appName,
+      debugShowCheckedModeBanner: false,
+      scrollBehavior: const NiriScrollBehavior(),
+      theme: activeTheme,
+      darkTheme: activeTheme,
+      themeMode: ThemeMode.light,
+      locale: _appLocale,
+      supportedLocales: const [
+        Locale('en', 'US'),
+        Locale('zh', 'CN'),
+        Locale('zh', 'TW'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      // 全局强制 24 小时制
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: _rootPage,
     );
   }
 }
@@ -96,11 +109,39 @@ class RootPage extends StatefulWidget {
 
 class _RootPageState extends State<RootPage> {
   late final ValueNotifier<double> _cameraPos;
+  late final List<Widget> _tabPages;
 
   @override
   void initState() {
     super.initState();
-    _cameraPos = ValueNotifier<double>(widget.controller.tabIndex.toDouble());
+    final c = widget.controller;
+    _cameraPos = ValueNotifier<double>(c.tabIndex.toDouble());
+    // Cache tab subtrees with targeted rebuild guards so swiping tabs or
+    // opening sub-modules never rebuilds untouched sibling tabs.
+    _tabPages = [
+      _TabRebuildGuard<int>(
+        controller: c,
+        selector: (ctrl) => ctrl.dataRevision,
+        builder: (_, ctrl) => HomePage(controller: ctrl),
+      ),
+      _TabRebuildGuard<(int, int, bool)>(
+        controller: c,
+        selector: (ctrl) =>
+            (ctrl.dataRevision, ctrl.workModule, ctrl.tabIndex == 1),
+        builder: (_, ctrl) => WorkHubPage(controller: ctrl),
+      ),
+      _TabRebuildGuard<(int, int, bool)>(
+        controller: c,
+        selector: (ctrl) =>
+            (ctrl.dataRevision, ctrl.financeModule, ctrl.tabIndex == 2),
+        builder: (_, ctrl) => FinanceHubPage(controller: ctrl),
+      ),
+      _TabRebuildGuard<int>(
+        controller: c,
+        selector: (ctrl) => ctrl.dataRevision,
+        builder: (_, ctrl) => SettingsPage(controller: ctrl),
+      ),
+    ];
   }
 
   @override
@@ -122,39 +163,40 @@ class _RootPageState extends State<RootPage> {
           c.isDark ? Brightness.light : Brightness.dark,
     );
 
-    final inSubModule = (controller.tabIndex == 1 && controller.workModule != 0) ||
-        (controller.tabIndex == 2 && controller.financeModule != 0);
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final inSubModule =
+            (controller.tabIndex == 1 && controller.workModule != 0) ||
+                (controller.tabIndex == 2 && controller.financeModule != 0);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlay,
-      child: !controller.loaded
-          ? Scaffold(
-              backgroundColor: c.paper,
-              body: Center(
-                child: CircularProgressIndicator(
-                  color: c.isDark ? c.signal : c.ink,
-                  strokeWidth: 2,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlay,
+          child: !controller.loaded
+              ? Scaffold(
+                  backgroundColor: c.paper,
+                  body: Center(
+                    child: CircularProgressIndicator(
+                      color: c.isDark ? c.signal : c.ink,
+                      strokeWidth: 2,
+                    ),
+                  ),
+                )
+              : Scaffold(
+                  extendBody: false,
+                  backgroundColor: c.paper,
+                  body: NiriViewportStrip(
+                    index: controller.tabIndex,
+                    swipeEnabled: !inSubModule,
+                    positionNotifier: _cameraPos,
+                    dividerColor: c.rule,
+                    onIndexChanged: controller.setTab,
+                    children: _tabPages,
+                  ),
+                  bottomNavigationBar: _buildIndustrialBottomBar(context, c),
                 ),
-              ),
-            )
-          : Scaffold(
-              extendBody: false,
-              backgroundColor: c.paper,
-              body: NiriViewportStrip(
-                index: controller.tabIndex,
-                swipeEnabled: !inSubModule,
-                positionNotifier: _cameraPos,
-                dividerColor: c.rule,
-                onIndexChanged: controller.setTab,
-                children: [
-                  HomePage(controller: controller),
-                  WorkHubPage(controller: controller),
-                  FinanceHubPage(controller: controller),
-                  SettingsPage(controller: controller),
-                ],
-              ),
-              bottomNavigationBar: _buildIndustrialBottomBar(context, c),
-            ),
+        );
+      },
     );
   }
 
@@ -186,8 +228,7 @@ class _RootPageState extends State<RootPage> {
                 return ValueListenableBuilder<double>(
                   valueListenable: _cameraPos,
                   builder: (context, pos, _) {
-                    final frac = (pos - pos.round()).abs();
-                    final glideStretch = (frac * 2.0).clamp(0.0, 1.0) * 10.0;
+                    final glideStretch = NiriSpring.glide(pos) * 10.0;
                     final pillWidth =
                         (itemWidth - 6.0 + glideStretch).clamp(0.0, constraints.maxWidth);
                     final pillLeft = ((pos * itemWidth) + 3.0 - glideStretch * 0.5)
@@ -264,4 +305,59 @@ class _RootPageState extends State<RootPage> {
       ),
     );
   }
+}
+
+/// Rebuilds its child tab only when [selector] produces a new value.
+class _TabRebuildGuard<T> extends StatefulWidget {
+  final AppController controller;
+  final T Function(AppController c) selector;
+  final Widget Function(BuildContext context, AppController c) builder;
+
+  const _TabRebuildGuard({
+    required this.controller,
+    required this.selector,
+    required this.builder,
+  });
+
+  @override
+  State<_TabRebuildGuard<T>> createState() => _TabRebuildGuardState<T>();
+}
+
+class _TabRebuildGuardState<T> extends State<_TabRebuildGuard<T>> {
+  late T _value;
+
+  @override
+  void initState() {
+    super.initState();
+    _value = widget.selector(widget.controller);
+    widget.controller.addListener(_onChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TabRebuildGuard<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onChanged);
+      _value = widget.selector(widget.controller);
+      widget.controller.addListener(_onChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    if (!mounted) return;
+    final next = widget.selector(widget.controller);
+    if (next != _value) {
+      setState(() => _value = next);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, widget.controller);
 }

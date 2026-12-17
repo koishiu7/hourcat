@@ -45,6 +45,7 @@ class WorkHubPage extends StatelessWidget {
 
     return EfHubShell(
       activeModule: c.workModule == 2 ? 0 : c.workModule,
+      isActive: c.tabIndex == 1,
       hubTitle: tr.t('Work', '工时', '工時'),
       backLabel: tr.t('WORK', '返回工时', '返回工時'),
       modules: modules,

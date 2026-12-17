@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../app_controller.dart';
 import '../ef/marks.dart';
+import '../ef/niri_motion.dart';
 import '../logic/pay.dart';
 import '../logic/weather.dart';
 import '../logic/i18n.dart';
@@ -68,6 +69,7 @@ Future<void> showWeatherForecastSheet(
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: c.paper,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.zero,
@@ -1444,7 +1446,7 @@ class _WeatherSystemSheetState extends State<_WeatherSystemSheet> {
     required List<(String, String)> rows,
     List<double>? chartValues,
   }) {
-    showDialog(
+    showNiriDialog(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: pal.panel,
@@ -1766,6 +1768,7 @@ Future<void> showCityPickerSheet(BuildContext context, AppController controller)
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    sheetAnimationStyle: NiriTransitions.sheet,
     backgroundColor: pal.panel,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.zero,
